@@ -160,7 +160,7 @@ namespace VikingCoach.Core
         public static List<DeathRecord> LoadRecentDeaths(string dir, int count)
         {
             var result = new List<DeathRecord>();
-            foreach (var file in Files(dir).Reverse())
+            foreach (var file in Enumerable.Reverse(Files(dir)))
             {
                 var found = File.ReadLines(file).Where(l => l.StartsWith("{\"t\":\"death\"")).Select(ParseDeath).Where(d => d != null).ToList();
                 result.InsertRange(0, found);

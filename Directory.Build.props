@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup>
-    <LangVersion>latest</LangVersion>
+    <!-- Ghim phiên bản C# để mọi SDK hiểu mã giống nhau. "latest" từng làm CI hỏng: C# 14 hiểu array.Reverse() là hàm khác. -->
+    <LangVersion>12.0</LangVersion>
     <Deterministic>true</Deterministic>
     <!-- Không để đường dẫn máy của người build lọt vào DLL công khai. -->
     <PathMap>$(MSBuildThisFileDirectory)=/src/</PathMap>

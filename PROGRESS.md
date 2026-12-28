@@ -29,7 +29,7 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 - [ ] `m_lastHit` còn giữ kẻ tấn công ở thời điểm đọc. Nếu không, lần chết ghi kẻ giết "không rõ".
 - [ ] `Hud.m_userHidden` còn tồn tại ở 1.0. Nếu không, HUD mod vẫn hiện khi ẩn HUD game, log có một cảnh báo.
 - [ ] Ảnh hưởng tới FPS.
-- [ ] GitHub Actions: file workflow chưa từng được chạy.
+- [ ] GitHub Actions: lần chạy đầu hỏng vì runner dùng SDK 10 với C# 14. Đã tái hiện và sửa trên máy với SDK 10; chờ lần chạy tiếp theo xác nhận. Bước tạo release khi đẩy tag chưa từng chạy.
 - [ ] Hoạt động trên server có chống mod: tùy cấu hình từng server.
 
 ## Hạn chế đã biết

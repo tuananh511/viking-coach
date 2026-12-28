@@ -42,11 +42,9 @@ dotnet run --project tools/sim        # chạy DLL với Unity giả lập, ph�
 | Dựng lại GIF | Có ffmpeg, `pip install playwright`, `playwright install chromium`, chạy `python tools/sim/render.py` |
 | Dùng thêm Unity API | Thêm vào `stubs/` đúng chữ ký và đúng module của Unity 6000.0, kèm phần thân chạy được để `tools/sim` dùng |
 
-## Phát hành
+## Phát hành và đóng gói
 
-1. Sửa phiên bản ở **hai chỗ**: `Plugin.Version` trong `src/Plugin/Plugin.cs` và `<Version>` trong `src/Plugin/VikingCoach.csproj`.
-2. Cập nhật `CHANGELOG.md` và `PROGRESS.md`.
-3. Đẩy tag `vX.Y.Z`. GitHub Actions build rồi tạo release kèm DLL.
+Theo [docs/RELEASING.md](docs/RELEASING.md). DLL do GitHub Actions build, không commit vào repo.
 
 Đóng gói mã nguồn để chuyển sang phiên làm việc khác: `git archive --format=zip -o viking-coach.zip HEAD` (chỉ gồm file đã commit, không lẫn file riêng tư).
 

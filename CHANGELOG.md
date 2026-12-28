@@ -2,6 +2,10 @@
 
 Phiên bản theo [SemVer](https://semver.org/lang/vi/).
 
+## Chưa phát hành
+
+- Sửa lỗi build với .NET SDK 10 (GitHub Actions): ghim C# 12 và gọi rõ `Enumerable.Reverse`. DLL không đổi hành vi.
+
 ## 0.2.0 - 2026-12-28
 
 Làm lại giao diện HUD. Chưa chạy thử trong game.

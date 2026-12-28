@@ -90,6 +90,7 @@ Bắt đầu từ [AGENTS.md](AGENTS.md): dùng được cho cả người mới
 | [docs/VALHEIM_API.md](docs/VALHEIM_API.md) | Mod dựa vào phần nào của game, độ chắc chắn từng phần |
 | [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md) | Định dạng nhật ký |
 | [docs/TESTING_INGAME.md](docs/TESTING_INGAME.md) | Các bước thử trong game |
+| [docs/RELEASING.md](docs/RELEASING.md) | Action làm gì, lấy DLL ở đâu, cách phát hành |
 
 ## Giấy phép
 
