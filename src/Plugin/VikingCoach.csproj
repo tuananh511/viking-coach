@@ -4,7 +4,7 @@
     <AssemblyName>VikingCoach</AssemblyName>
     <RootNamespace>VikingCoach</RootNamespace>
     <!-- Giữ khớp với Plugin.Version. -->
-    <Version>0.2.0</Version>
+    <Version>0.5.0</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- BepInEx.dll dùng net35, bản quyền LGPL-2.1: tải từ release chính thức lúc build, không đưa vào repo. -->
     <BepInExVersion>5.4.23.6</BepInExVersion>
@@ -17,6 +17,7 @@
     <Compile Include="../Core/**/*.cs" LinkBase="Core" />
     <EmbeddedResource Include="Fonts/*" LogicalName="%(Filename)%(Extension)" />
     <Reference Include="BepInEx"><HintPath>$(BepInExCore)BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(BepInExCore)0Harmony.dll</HintPath><Private>false</Private></Reference>
     <ProjectReference Include="../../stubs/UnityEngine/UnityEngine.csproj" Private="false" />
     <ProjectReference Include="../../stubs/UnityEngine.CoreModule/UnityEngine.CoreModule.csproj" Private="false" />
     <ProjectReference Include="../../stubs/UnityEngine.IMGUIModule/UnityEngine.IMGUIModule.csproj" Private="false" />

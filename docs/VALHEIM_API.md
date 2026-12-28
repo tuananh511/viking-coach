@@ -25,10 +25,24 @@ Valheim không có API mod chính thức. Bảng này để biết sửa ở đ�
 | Dịch tên | `Localization.instance.Localize(string)` | A |
 | HUD bị ẩn | `Hud.instance.m_userHidden` | B |
 
+### Chỉ dùng cho chat AI
+
+| Dữ liệu | Thành viên | Mức |
+|---|---|---|
+| Mọi món đồ | `ObjectDB.instance.m_items`, `ItemDrop.m_itemData` | A |
+| Giáp, tốc độ, eitr, bộ | `m_armor`, `m_armorPerLevel`, `m_maxQuality`, `m_movementModifier`, `m_eitrRegenModifier`, `m_setName`, `m_setSize`, `m_setStatusEffect`, `m_equipStatusEffect`, `m_damageModifiers`, `m_weight`, `m_icons` | A |
+| Vũ khí | `m_damages`, `m_attack.m_attackStamina`, `m_attack.m_attackEitr`, `m_blockPower` | B |
+| Mô tả hiệu ứng | `StatusEffect.GetTooltipString()`, `m_consumeStatusEffect` | B |
+| Đã mở khóa | `Player.m_knownRecipes` | A |
+| | `Player.m_knownMaterial` | B |
+| Công thức giảm sát thương | Trong `Catalog.DamageTaken`, không đọc từ game | B |
+| Thả chuột (vá) | `GameCamera.UpdateMouseCapture()`; `ZCursor.LockState`, `ZCursor.Show()` | A |
+| Chặn phím (vá) | `PlayerController.TakeInput`, `Player.TakeInput`, `TextInput.IsVisible` | A |
+
 ## Thay đổi ở bản 1.0 cần nhớ
 
 - `PlayerProfile.m_playerStats` trước là một object, nay là tập hợp, dữ liệu gốc ở chỉ số `c_RawStats`. Nhiều hướng dẫn cũ sẽ sai. Mod nhận cả hai dạng.
-- Chuột bị khóa trừ khi `Menu.IsActive()` (`GameCamera.UpdateMouseCapture`). Chỉ đặt `Cursor.lockState` là không đủ.
+- Game khóa lại chuột mỗi khung hình trong `GameCamera.UpdateMouseCapture` và quản lý con trỏ qua `ZCursor`. Đặt `Cursor.lockState` một lần là không đủ.
 
 ## Khi game cập nhật
 

@@ -1,6 +1,7 @@
 // Chạy VikingCoach.dll thật với Unity và Valheim giả lập (stubs/).
 //   dotnet run --project tools/sim            kiểm tra nhanh: nạp, vẽ, kéo bảng, lưu, ghi lần chết
-//   dotnet run --project tools/sim -- demo    in lệnh vẽ từng khung hình cho tools/sim/render.py
+//   dotnet run --project tools/sim -- demo          in lệnh vẽ từng khung hình cho tools/sim/render.py
+//   dotnet run --project tools/sim -- demo-chat     như trên, cho cửa sổ chat, với máy chủ AI giả
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,6 +13,7 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using UnityEngine;
+using VikingCoach.Core.Ai;
 using Input = UnityEngine.Input;
 
 static class Sim
@@ -25,7 +27,7 @@ static class Sim
     static int Main(string[] args)
     {
         _dir = Directory.CreateTempSubdirectory("vc-sim-").FullName;
-        try { return args.Contains("demo") ? Demo() : Smoke(); }
+        try { return args.Contains("demo-chat") ? DemoChat() : args.Contains("demo") ? Demo() : Smoke(); }
         finally { Directory.Delete(_dir, true); }
     }
 
@@ -35,13 +37,14 @@ static class Sim
         foreach (var name in new[] { "BepInExRootPath", "CachePath" })
             typeof(Paths).GetProperty(name).GetSetMethod(true).Invoke(null, new object[] { name == "CachePath" ? Path.Combine(_dir, "cache") : _dir });
         _ = Localization.instance; // buộc nạp assembly_valheim
+        VikingCoach.AiStore.DirOverride = Path.Combine(_dir, "user");
         _config = new ConfigFile(Path.Combine(_dir, "test.cfg"), true);
         var log = new ManualLogSource("sim");
         log.LogEvent += (s, e) => Log.Add(e.Level + " " + e.Data);
 
         // Hàm dựng của BaseUnityPlugin cần Chainloader, nên tạo object trống rồi tự chạy phần khởi tạo field.
         _plugin = (VikingCoach.Plugin)RuntimeHelpers.GetUninitializedObject(typeof(VikingCoach.Plugin));
-        foreach (var f in typeof(VikingCoach.Plugin).GetFields(Any).Where(f => f.Name is "_vitals" or "_deaths" or "_tips"))
+        foreach (var f in typeof(VikingCoach.Plugin).GetFields(Any).Where(f => f.Name is "_vitals" or "_deaths" or "_tips" or "_habits" or "_habitsSince"))
             f.SetValue(_plugin, Activator.CreateInstance(f.FieldType));
         foreach (var f in typeof(BaseUnityPlugin).GetFields(Any))
         {
@@ -58,11 +61,16 @@ static class Sim
         catch (TargetInvocationException e) { throw new Exception(method, e.InnerException); }
     }
 
+    static bool GameLocksCursor;
+
     static void Frame()
     {
         Time.FakeNow += Time.FakeDelta;
         GUI.FakeCommands.Clear();
         Call("Update");
+        // Game giành lại chuột mỗi khung hình; ở đây Harmony không chạy nên đang thử đường dự phòng trong LateUpdate.
+        if (GameLocksCursor) GameCamera.instance.LateUpdate();
+        Call("LateUpdate");
         Call("OnGUI");
         Input.FakeDown.Clear();
         Array.Clear(Input.FakeMouseDown);
@@ -109,6 +117,144 @@ static class Sim
         return p;
     }
 
+    /// <summary>Đồ trong ObjectDB giả. Chỉ số đặt cho giống thật về tương quan, KHÔNG phải số của Valheim.</summary>
+    static void FillObjectDb(Player p)
+    {
+        ObjectDB.instance = new ObjectDB();
+        void Add(string id, string name, ItemType type, bool known, Action<SharedData> set)
+        {
+            var i = Item(id, name, type);
+            var s = i.m_shared;
+            s.m_icons = new[] { i.icon }; s.m_maxQuality = type == ItemType.Consumable ? 1 : 4;
+            set(s);
+            if (known) p.m_knownRecipes.Add(s.m_name);
+            ObjectDB.instance.m_items.Add(new GameObject { FakeComponent = new ItemDrop { m_itemData = i } });
+        }
+        void Armor(string id, string name, ItemType type, bool known, float armor, float move, float eitr, string set) =>
+            Add(id, name, type, known, s => { s.m_armor = armor; s.m_armorPerLevel = 2; s.m_movementModifier = move; s.m_eitrRegenModifier = eitr; s.m_setName = set; s.m_setSize = set.Length > 0 ? 2 : 0; });
+        Armor("chest_iron", "Giáp sắt", ItemType.Chest, true, 14, -0.05f, 0, ""); Armor("legs_iron", "Quần sắt", ItemType.Legs, true, 14, -0.05f, 0, "");
+        Armor("chest_robe", "Áo phép", ItemType.Chest, true, 9, 0, 0.4f, "robe"); Armor("legs_robe", "Quần phép", ItemType.Legs, true, 9, 0, 0.4f, "robe");
+        Add("staff", "Gậy lửa", ItemType.TwoHandedWeapon, true, s => { s.m_skillType = SkillType.ElementalMagic; s.m_damages = new DamageTypes { m_fire = 120 }; s.m_attack.m_attackEitr = 35; });
+        Add("soup", "Súp nấm phép", ItemType.Consumable, true, s => { s.m_food = 28; s.m_foodStamina = 10; s.m_foodEitr = 85; s.m_foodBurnTime = 1500; });
+    }
+
+    static Dictionary<string, object> Args(params object[] kv)
+    {
+        var d = new Dictionary<string, object>();
+        for (var i = 0; i < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1];
+        return d;
+    }
+
+    static readonly string[] Heavy = { "chest_iron", "legs_iron" }, Robe = { "chest_robe", "legs_robe", "soup" };
+
+    /// <summary>Bấm vào chỗ có chữ này (chữ vẽ sau cùng, vì bóng vẽ trước).</summary>
+    static void Click(string text)
+    {
+        // Chữ trong vùng cuộn có tọa độ tính từ góc vùng đó, nên phải cộng lại.
+        float gx = 0, gy = 0;
+        (float x, float y)? at = null;
+        foreach (var c in GUI.FakeCommands)
+        {
+            if ((string)c[0] == "group") { gx = (float)c[1]; gy = (float)c[2]; }
+            else if ((string)c[0] == "end") gx = gy = 0;
+            else if ((string)c[0] == "text" && c.Skip(12).Cast<string>().Any(t => t.Contains(text))) at = (gx + (float)c[1] + (float)c[3] / 2, gy + (float)c[2] + (float)c[4] / 2);
+        }
+        if (at == null) throw new Exception("không thấy chữ: " + text);
+        Mouse(at.Value.x, at.Value.y);
+        Input.FakeMouseDown[0] = true;
+        Frame();
+    }
+
+    /// <summary>Chờ luồng mạng thật, tối đa 5 giây.</summary>
+    static bool WaitFor(Func<bool> done)
+    {
+        for (var i = 0; i < 500; i++) { Frame(); if (done()) return true; System.Threading.Thread.Sleep(10); }
+        return false;
+    }
+
+    static void SmokeChat(Player p, Action<bool, string> check)
+    {
+        using var ai = new MockAi();
+        FillObjectDb(p);
+        Set(_config, "Panel.coach", "Visible", true);
+        Input.FakeDown.Add(KeyCode.F9); Frame(); Frame();
+        check(Texts.Contains("Chọn AI") && Texts.Contains("Có train") && Texts.Contains("Không train"), "chat: lần đầu mở màn chọn AI, thấy nhãn train");
+        check(ai.Requests.Count == 0, "chat: chưa đồng ý thì chưa gửi gì");
+        Click("Google AI Studio"); Frame();
+        Click("Xem model"); Frame();
+        check(ai.Requests.Count == 0 && Texts.Contains("gemini-3.8-flash") && string.Join(" ", Texts).Contains("Chưa có key"), "chat: xem model khi chưa có key thì hiện danh sách miễn phí, không báo lỗi 404");
+        Click("gemini-3.8-flash"); Frame(); Frame();
+        check(Texts.Any(t => t.Contains("người thật có thể đọc")) || string.Join(" ", Texts).Contains("người thật có thể đọc"), "chat: đọc được điều khoản của bên đang chọn");
+        Click("Đồng ý"); Frame();
+        check(Texts.Contains("Chọn AI") && string.Join(" ", Texts).Contains("Bấm Lấy key"), "chat: thiếu key thì không qua, và nói phải làm gì");
+
+        Set(_config, "AI", "CustomUrl", "http://example.com/v1"); Click("Địa chỉ khác"); Frame(); Click("Đồng ý"); Frame();
+        check(Texts.Any(t => t.Contains("https")), "chat: từ chối địa chỉ không mã hóa");
+        Set(_config, "AI", "CustomUrl", ai.Url);
+        GUI.FakeTyped["vc_key"] = "sk-test-key"; Frame();
+        ai.Replies.Enqueue((200, "{\"data\":[{\"id\":\"models/mock-chat\"},{\"id\":\"whisper-1\"}]}"));
+        Click("Xem model");
+        check(WaitFor(() => Texts.Contains("mock-chat")) && !Texts.Contains("whisper-1"), "chat: tải danh sách model, bỏ model không trò chuyện");
+        Click("mock-chat"); Frame();
+        ai.Replies.Enqueue((404, "{\"error\":{\"message\":\"no such path\"}}")); Click("Xem model");
+        check(WaitFor(() => string.Join(" ", Texts).Contains("no such path")), "chat: lỗi khi tải model thì nói rõ lý do của máy chủ");
+        ai.Replies.Enqueue((200, MiniJson.Write(Args("data", Enumerable.Range(0, 60).Select(i => Args("id", "model-" + i.ToString("00"))).Append(Args("id", "mock-chat")).ToArray()))));
+        GUI.FakeTyped["vc_model"] = "model-"; Frame(); _config["AI", "Model"].BoxedValue = ""; Input.FakeDown.Add(KeyCode.F9); Frame(); Input.FakeDown.Add(KeyCode.F9); Frame(); Frame(); GUI.FakeTyped["vc_key"] = "sk-test-key"; Frame(); Click("Xem model");
+        WaitFor(() => Texts.Contains("model-00")); var firstPage = Texts.Contains("model-40"); Mouse(960, 700);
+        for (var i = 0; i < 20; i++) { Input.FakeScroll = new Vector2(0, -1); Frame(); } Input.FakeScroll = default; Frame();
+        check(!firstPage && Texts.Contains("model-59"), "chat: danh sách dài thì lăn chuột được tới cuối"); check(!Texts.Any(t => t.StartsWith("Đồng ý gửi")), "chat: đang che điều khoản thì không có nút đồng ý");
+        for (var i = 0; i < 12; i++) Click("Trước"); check(Texts.Contains("model-00"), "chat: nút Trước về đầu danh sách");
+        Click("Sau"); Frame(); check(!Texts.Contains("model-00"), "chat: nút Sau sang trang kế");
+        var bar = GUI.FakeCommands.Last(c => (string)c[0] == "box" && (float)c[4] > 150 && (float)c[3] < 20);
+        Mouse((float)bar[1] + 5, (float)bar[2] + (float)bar[4] - 1); Input.FakeMouseDown[0] = Input.FakeMouseHeld[0] = true; Frame(); Input.FakeMouseHeld[0] = false; Frame();
+        check(Texts.Contains("model-59"), "chat: kéo thanh cuộn tới cuối");
+        GUI.FakeTyped["vc_model"] = "mock"; Frame(); Frame(); Click("mock-chat"); Frame(); Click("Đồng ý"); Frame();
+        check(Texts.Contains("Chỉnh lối chơi") && Texts.Contains("Gợi ý đang không hợp với mình"), "chat: vào màn chat, có câu gợi ý");
+        check(!File.ReadAllText(Path.Combine(_dir, "test.cfg")).Contains("sk-test-key") && File.ReadAllText(Path.Combine(_dir, "user", "custom.key")) == "sk-test-key", "chat: key không nằm trong file cấu hình");
+
+        ai.Call(("search_items", Args("kind", "magic", "known_only", true)), ("evaluate_loadout", Args("items", Robe)));
+        ai.Call(("update_coach", Args("name", "Pháp sư", "goal", "Chơi phép", "food_style", "Mage", "mute", new[] { "rested" }, "items", new[] { "chest_robe" },
+            "reminders", new[] { Args("text", "Eitr cạn, lùi lại", "biome", "Swamp") })));
+        ai.Say("**Áo phép** hợp hơn.");
+        GUI.FakeTyped["vc_input"] = "Chơi phép thì mặc gì?"; Frame();
+        Input.FakeDown.Add(KeyCode.Return); Frame();
+        check(WaitFor(() => Texts.Contains("Áo phép hợp hơn.")), "chat: hỏi, agent tra 3 lần rồi trả lời");
+        var chats = ai.Requests.Where(r => r.path.EndsWith("/chat/completions")).ToList();
+        check(chats.Count == 3 && chats.All(r => r.auth == "Bearer sk-test-key" && r.body.Contains("mock-chat")), "chat: đúng key và model");
+        check(chats[2].body.Contains("eitr regen +80%") && chats[2].body.Contains("2/2 ACTIVE"), "chat: kết quả tra từ ObjectDB quay lại model");
+        check(Texts.Contains("Đã chỉnh khung gợi ý") && Texts.Any(t => t.Contains("Tắt nhắc: chưa có Rested")), "chat: thẻ thay đổi hiện đúng những gì đã đổi");
+        check(WaitFor(() => Texts.Contains("Eitr cạn, lùi lại")), "chat: khung gợi ý chạy ngay nhắc riêng mới");
+        var sent = ai.Requests.Count;
+        for (var i = 0; i < 60; i++) Frame();
+        check(ai.Requests.Count == sent, "chat: khung gợi ý chạy tiếp mà không gọi AI");
+        Click("Hoàn tác"); for (var i = 0; i < 12; i++) Frame();
+        check(!Texts.Contains("Eitr cạn, lùi lại") && Texts.Any(t => t.Contains("về như trước")), "chat: hoàn tác trả khung về như cũ");
+        ai.Call(("update_coach", Args("name", "Pháp sư", "reminders", new[] { Args("text", "Nhắc một", "biome", "Swamp"), Args("text", "Nhắc hai", "biome", "Swamp") }))); ai.Say("Rồi.");
+        GUI.FakeTyped["vc_input"] = "Chỉnh lại"; Frame(); Input.FakeDown.Add(KeyCode.Return); Frame(); WaitFor(() => Texts.Contains("Rồi."));
+        Click("Khung gợi ý"); Frame(); Click("Nhắc một"); Frame(); Frame();
+        check(!File.ReadAllText(Path.Combine(_dir, "user", "profile.json")).Contains("Nhắc một") && File.ReadAllText(Path.Combine(_dir, "user", "profile.json")).Contains("Nhắc hai"), "xem khung: bấm để xóa một nhắc riêng, không cần AI");
+        Click("về mặc định"); Frame(); Frame();
+        check(Texts.Any(t => t.Contains("Chưa chỉnh gì")), "xem khung: đưa về mặc định");
+        Click("Quay lại"); Frame();
+
+        ai.DelayMs = 200;
+        ai.Say("Trả lời sau.");
+        GUI.FakeTyped["vc_input"] = "Còn gì nữa?"; Frame(); Input.FakeDown.Add(KeyCode.Return); Frame();
+        Input.FakeDown.Add(KeyCode.F9); Frame();
+        check(WaitFor(() => string.Join(" ", Texts).Contains("Coach đã trả lời")), "chat: đóng cửa sổ vẫn nhận trả lời, HUD báo");
+        Input.FakeDown.Add(KeyCode.F9); Frame(); Frame();
+        check(Texts.Contains("Trả lời sau.") && !string.Join(" ", Texts).Contains("Coach đã trả lời"), "chat: mở lại thấy câu trả lời");
+        ai.Replies.Enqueue((429, "{\"error\":{\"message\":\"slow down\"}}"));
+        GUI.FakeTyped["vc_input"] = "x"; Frame(); Click("Gửi");
+        check(WaitFor(() => string.Join(" ", Texts).Contains("Hết lượt miễn phí")), "chat: báo hết lượt bằng lời dễ hiểu");
+        ai.Say("Được rồi đó."); Click("Thử lại");
+        check(WaitFor(() => Texts.Contains("Được rồi đó.")), "chat: bấm Thử lại ngay ở dòng lỗi");
+        ai.Replies.Enqueue((401, "")); GUI.FakeTyped["vc_input"] = "y"; Frame(); Click("Gửi"); WaitFor(() => Texts.Contains("Nhập lại key")); Click("Nhập lại key"); Frame();
+        check(Texts.Contains("Chọn AI"), "chat: lỗi key thì có nút đưa thẳng tới chỗ nhập key");
+        Input.FakeDown.Add(KeyCode.F9); Frame(); Frame();
+        check(!Texts.Contains("Chỉnh lối chơi") && !VikingCoach.InputBlock.Active, "chat: đóng thì trả phím lại cho game");
+    }
+
     // ---------- kiểm tra nhanh ----------
     static int Smoke()
     {
@@ -138,8 +284,11 @@ static class Sim
         }
         Screen.FakeWidth = 1920; Screen.FakeHeight = 1080;
 
-        Cursor(false); Input.FakeDown.Add(KeyCode.F8); Frame(); Frame();
-        Check(Texts.Any(t => t.Contains("Esc")), "chuột bị khóa thì nhắc nhấn Esc");
+        GameLocksCursor = true; Frame();
+        Check(UnityEngine.Cursor.lockState == CursorLockMode.Locked, "bình thường chuột thuộc về game");
+        Input.FakeDown.Add(KeyCode.F8); Frame(); Frame();
+        Check(UnityEngine.Cursor.lockState == CursorLockMode.None && UnityEngine.Cursor.visible && Texts.Any(t => t.Contains("chuột trái")), "F8: chuột hiện ra dù game khóa lại mỗi khung hình");
+        GameLocksCursor = false;
         Cursor(true);
         float x = Get("Panel.coach", "X") * (1920 - 330) + 30, y = 700;
         Mouse(x, y); Input.FakeMouseDown[0] = Input.FakeMouseHeld[0] = true; Frame();
@@ -158,12 +307,16 @@ static class Sim
         Check(!Texts.Contains("Gợi ý"), "ẩn bảng");
         Check(File.ReadAllText(Path.Combine(_dir, "test.cfg")).Contains("Visible = false"), "lưu cấu hình khi thoát chỉnh");
 
+        SmokeChat(p, Check);
+
         p.Hit(new HitData { m_hitType = HitType.EnemyHit, attacker = new Character { m_name = "$enemy_blob" } });
         p.health = 0; p.inv.items.Clear();
         for (var i = 0; i < 5; i++) Frame();
         var deaths = File.ReadLines(Directory.GetFiles(Path.Combine(_dir, "VikingCoach")).Single()).Where(l => l.Contains("\"death\"")).ToList();
         Check(deaths.Count == 1 && deaths[0].Contains("$enemy_blob") && deaths[0].Contains("$item_sword"), "ghi một lần chết, kèm đồ trước khi chết");
-        Check(!Log.Any(l => l.StartsWith("Warning")), "không có cảnh báo: " + string.Join("; ", Log.Where(l => l.StartsWith("Warning"))));
+        // Harmony của BepInEx 5 chỉ chạy trên Mono (như trong game), không chạy trên .NET 8, nên cảnh báo này là bình thường ở đây.
+        var warnings = Log.Where(l => l.StartsWith("Warning") && !l.Contains("Input block:")).ToList();
+        Check(warnings.Count == 0, "không có cảnh báo " + string.Join("; ", warnings));
 
         Console.WriteLine(failed == 0 ? "\nChạy thử đạt" : $"\n{failed} mục hỏng");
         return failed == 0 ? 0 : 1;
@@ -223,4 +376,72 @@ static class Sim
         Console.WriteLine(JsonSerializer.Serialize(new { fps = 10, width = Screen.width, height = Screen.height, frames }));
         return 0;
     }
+
+    /// <summary>Hội thoại dựng sẵn: khung gợi ý đang lệch, người chơi trò chuyện, khung đổi theo và tự chạy tiếp. Số liệu khớp với ObjectDB giả ở trên.</summary>
+    static int DemoChat()
+    {
+        Screen.FakeWidth = 1200; Screen.FakeHeight = 750;
+        using var ai = new MockAi();
+        Start(c =>
+        {
+            Set(c, "Display", "Scale", 1.44f); Set(c, "Coach", "MaxTips", 3); Set(c, "AI", "WindowX", 0.62f); Set(c, "AI", "WindowY", 0.08f);
+            void At(string id, float px, float py) { Set(c, "Panel." + id, "X", px); Set(c, "Panel." + id, "Y", py); }
+            At("vitals", 0.0125f, 0.02f); At("food", 0.0125f, 0.285f); At("coach", 0.0137f, 0.55f); At("gear", 0.987f, 0.02f); Set(c, "Panel.session", "Visible", false);
+        });
+        var p = Player.m_localPlayer = NewPlayer();
+        FillObjectDb(p);
+        p.eitr = p.maxEitr = 25; p.stamina = p.maxStamina = 110;
+        ItemData Bag(ItemData i) { i.m_equipped = false; p.inv.items.Add(i); return i; }
+        var robe = Bag(Item("chest_robe", "Áo phép", ItemType.Chest, armor: 9)); var skirt = Bag(Item("legs_robe", "Quần phép", ItemType.Legs, armor: 9));
+        var staff = Bag(Item("staff", "Gậy lửa", ItemType.TwoHandedWeapon, 0.9f, skill: SkillType.ElementalMagic));
+        var steak = Bag(Meal("snake", "Thịt rắn hầm", 80, 26)); var soup = Bag(Meal("soup", "Súp nấm phép", 28, 10)); soup.m_shared.m_foodEitr = 85;
+        p.skills.list.Add(new Skill { m_level = 14, m_info = new SkillDef { m_skill = SkillType.ElementalMagic } });
+        p.inv.items.First(i => i.m_shared.m_name == "$item_chest").m_durability = 160;
+        p.se.list.Clear(); p.se.list.Add(new StatusEffect { name = "Potion_poisonresist" });
+
+        Cursor(true); Mouse(1150, 700);
+        var frames = new List<object>();
+        void Snap(string caption) => frames.Add(new { caption, cursor = UnityEngine.Cursor.visible ? new[] { Input.FakeMouse.x, Screen.height - Input.FakeMouse.y } : null, draw = GUI.FakeCommands.ToArray() });
+        void Hold(float seconds, string caption, Action each = null) { for (var i = 0; i < seconds * 10; i++) { each?.Invoke(); foreach (var f in p.foods) f.m_time -= 0.1f; Frame(); Snap(caption); } }
+        void Ask(string text, string caption, params string[] steps)
+        {
+            for (var i = 2; i <= text.Length + 1; i += 2) { GUI.FakeTyped["vc_input"] = text.Substring(0, Math.Min(i, text.Length)); Frame(); Snap(caption); }
+            Input.FakeDown.Add(KeyCode.Return); Frame(); Snap(caption);
+            var shown = 0;
+            // Máy chủ giả trả lời tức thì; giữ mỗi bước một lúc cho người xem kịp đọc.
+            while (_chatAgent.Busy) { Hold(0.9f, shown < steps.Length ? steps[shown++] : steps.Last()); System.Threading.Thread.Sleep(30); }
+        }
+
+        // Bên Groq đã được đồng ý từ trước; trỏ sang máy chủ giả để chạy.
+        var groq = Provider.Find("groq"); groq.BaseUrl = ai.Url;
+        var store = new VikingCoach.AiStore(VikingCoach.AiStore.DefaultDir); store.SaveKey(groq, "demo"); store.Agree(groq, ai.Url);
+        _chatAgent = ((VikingCoach.ChatWindow)typeof(VikingCoach.Plugin).GetField("_chat", Any).GetValue(_plugin)).Agent;
+
+        Cursor(false);
+        Hold(3.6f, "Khung gợi ý đang theo lối đánh kiếm");
+        Cursor(true); Input.FakeDown.Add(KeyCode.F9);
+        Hold(2.4f, "Thấy lệch thì nhấn F9 và nói chuyện");
+        ai.Call(("search_items", Args("kind", "magic", "known_only", true)), ("evaluate_loadout", Args("items", Robe, "quality", 1)));
+        ai.Say("Đồ phép bạn có sẵn trong túi: hồi eitr +80%, không bị chậm. Đổi lại chỉ còn 18 giáp, nên không đứng đổi đòn được.\n\nBạn muốn đứng xa bắn, hay áp sát kiểu liều?");
+        Ask("Mình chán kiếm rồi, muốn chơi phép", "Nói lối chơi bạn muốn", "Agent xem đồ bạn có và cách bạn hay chơi");
+        Hold(3.6f, "Agent nói rõ được gì, mất gì");
+        ai.Call(("update_coach", Args("name", "Pháp sư đánh xa", "goal", "Đứng xa bắn phép, tránh cận chiến", "food_style", "Mage", "skills", new[] { "ElementalMagic" },
+            "items", new[] { "chest_robe", "legs_robe", "staff" }, "mute", new[] { "rested" }, "hp_warning", 45,
+            "reminders", new[] { Args("text", "Eitr sắp cạn: lùi ra xa, chờ hồi rồi mới bắn tiếp.", "weapon_skill", "ElementalMagic", "eitr_below", 40, "important", true) })));
+        ai.Say("Xong. Từ giờ khung sẽ nhắc món cho eitr, báo máu thấp sớm hơn vì giáp mỏng, và nhắc bạn lùi khi eitr cạn.");
+        Ask("Đứng xa bắn", "Nói lối chơi bạn muốn", "Agent chỉnh khung gợi ý");
+        Hold(5f, "Thấy đúng những gì đã đổi, hoàn tác được");
+        Input.FakeDown.Add(KeyCode.F9); Cursor(false);
+        Hold(3.4f, "Đóng chat: khung đã theo lối chơi mới");
+        foreach (var i in p.inv.items.Where(i => i.m_shared.m_itemType is ItemType.Chest or ItemType.Legs or ItemType.OneHandedWeapon or ItemType.Shield)) i.m_equipped = false;
+        robe.m_equipped = skirt.m_equipped = staff.m_equipped = true; p.bodyArmor = 34;
+        p.foods.Add(new Food { m_item = soup, m_time = 1500 }); p.inv.items.Remove(soup); p.eitr = p.maxEitr = 110; p.maxHealth = 128;
+        Hold(2.4f, "Mặc đồ và ăn theo gợi ý");
+        Hold(5f, "Eitr cạn: nhắc riêng hiện ngay, không cần gọi AI", () => p.eitr = Math.Max(12, p.eitr - 4));
+
+        Console.WriteLine(JsonSerializer.Serialize(new { fps = 10, width = Screen.width, height = Screen.height, note = "Mô phỏng: giao diện và luật do mã của mod chạy, lời AI viết sẵn, chỉ số món đồ là số giả", frames }));
+        return 0;
+    }
+
+    static Agent _chatAgent;
 }

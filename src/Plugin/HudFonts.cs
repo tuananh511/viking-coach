@@ -32,8 +32,13 @@ namespace VikingCoach
                 Extract("OFL-BeVietnamPro.txt");
                 Extract("OFL-Alegreya.txt");
                 var font = new Font(Extract(name));
-                // Nạp hỏng thì Unity trả về phông rỗng chứ không báo lỗi, nên thử một chữ có dấu.
-                if (font.HasCharacter('\u1ebf')) return font;
+                // Nạp hỏng thì Unity trả về phông rỗng chứ không báo lỗi. HasCharacter có thể sai với phông nạp từ file,
+                // nên thử dựng thật một chữ có dấu rồi xem nó có bề rộng không.
+                const char probe = '\u1ebf';
+                font.RequestCharactersInTexture(probe.ToString(), size);
+                var drawn = font.GetCharacterInfo(probe, out var info, size) && info.advance > 0;
+                _log.LogInfo("Bundled font " + name + ": has " + font.HasCharacter(probe) + ", advance " + (drawn ? info.advance : 0) + ", dynamic " + font.dynamic);
+                if (drawn) return font;
                 _log.LogWarning("Bundled font " + name + " did not load, using a system font.");
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)

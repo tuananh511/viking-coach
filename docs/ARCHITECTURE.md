@@ -1,9 +1,17 @@
 # Kiến trúc
 
 ```
-Valheim ──reflection──> GameReader ──> PlayerSnapshot ──┬─> SessionTracker ──> DeathRecord ──> SessionLog (.jsonl)
-                                                        ├─> Coach + lịch sử chết ──> Tip
-                                                        └─> PanelBuilder ──> Panel ──> Hud (vẽ IMGUI)
+KHUNG GỢI Ý (luôn chạy, không cần mạng)
+
+Valheim ──reflection──> GameReader ──> PlayerSnapshot ──┬─> SessionTracker ──> SessionLog (.jsonl) ──> lịch sử chết, Habits
+                                                        └─> Coach.Evaluate ──> Tip ──> PanelBuilder ──> Hud
+                                                              ^      ^
+                                      luật có sẵn trong mã ───┘      └─── CoachProfile (profile.json)
+                                                                              ^
+CHỈNH LỐI CHƠI (chỉ khi người chơi mở F9)                                     │ Apply: kiểm tra từng giá trị
+                                                                              │
+Người chơi ──> ChatWindow ──> Agent ──> AiClient ──> API đã chọn ──> update_coach
+                                └─ công cụ chỉ đọc: Catalog (ObjectDB), Brief, lịch sử chết
 ```
 
 | Đường dẫn | Vai trò | Phụ thuộc |
@@ -13,9 +21,20 @@ Valheim ──reflection──> GameReader ──> PlayerSnapshot ──┬─> 
 | `src/Core/Coach.cs`, `FoodPlanner.cs` | Luật gợi ý, hàm thuần | Không |
 | `src/Core/Session.cs` | Phát hiện chết, thống kê phiên, nhật ký | File hệ thống |
 | `src/Core/Panels.cs` | Nội dung bảng và phép tính vị trí | Không |
+| `src/Core/Profile.cs` | `CoachProfile` (cầu nối giữa AI và khung), `Reminder`, `Habits` | Không |
+| `src/Core/Ai/Agent.cs` | Vòng suy luận: lời nhắc, công cụ, lỗi. Không biết gì về mạng | Không |
+| `src/Core/Ai/Catalog.cs` | Tra cứu và cộng chỉ số món đồ | Không |
+| `src/Core/Ai/Brief.cs` | Toàn bộ dữ liệu chơi được phép gửi đi | Không |
+| `src/Core/Ai/Providers.cs` | Các bên AI và điều khoản dữ liệu | Không |
+| `src/Core/Ai/MiniJson.cs` | JSON | Không |
 | `src/Core/Text.cs` | Chuỗi vi/en | Không |
 | `src/Plugin/Plugin.cs` | Cấu hình, phím tắt, nhịp đọc | BepInEx, Unity |
 | `src/Plugin/Hud.cs` | Vẽ, kéo thả, toàn bộ kích thước và màu | BepInEx, Unity |
+| `src/Plugin/Ui.cs` | Màu, kiểu chữ, hình cơ bản dùng chung | Unity |
+| `src/Plugin/ChatWindow.cs` | Cửa sổ chỉnh lối chơi: chọn AI, trò chuyện, xem khung đang theo gì | BepInEx, Unity |
+| `src/Plugin/AiClient.cs` | Gọi HTTP trên luồng phụ. Nơi duy nhất dùng mạng | .NET |
+| `src/Plugin/AiStore.cs` | Key, sự đồng ý, hồ sơ lối chơi | File hệ thống |
+| `src/Plugin/InputBlock.cs` | Chặn phím game khi đang gõ | Harmony |
 | `src/Plugin/HudFonts.cs`, `Fonts/` | Phông nhúng trong DLL, chép ra `BepInEx/cache/VikingCoach` rồi nạp | Unity |
 | `stubs/` | Unity và Valheim giả: để biên dịch và để chạy mô phỏng. Không bao giờ cài vào game | |
 | `tests/` | Test runner cho Core | .NET 8 |
@@ -35,6 +54,12 @@ Valheim ──reflection──> GameReader ──> PlayerSnapshot ──┬─> 
 
 ## Những chỗ dễ sửa hỏng
 
+- **Trường không gửi trong `update_coach` thì giữ nguyên, trường có gửi thì thay cả danh sách.** Đừng đổi thành cộng dồn: AI sẽ không xóa được gì.
+- **`Habits` có hai bản**: toàn bộ (gửi cho AI) và từ lần chỉnh gần nhất (để phát hiện lệch). Trộn lẫn thì vừa chỉnh xong sẽ bị báo lệch ngay.
+- **Màu chữ phải qua `Ui.TextColor`.** Valheim dùng không gian màu Linear; Unity làm tối màu chữ IMGUI nhưng không làm tối `DrawTexture`. Mô phỏng chạy ở Gamma nên không thấy lỗi này.
+- **Mọi bản vá Harmony phải gắn trong `Awake`.** Mono nhúng thẳng các hàm ngắn vào nơi gọi, vá muộn sẽ không báo lỗi mà cũng không có tác dụng.
+- **Đọc game chỉ được làm trên luồng chính.** `AiClient` chạy luồng phụ và chỉ trả chuỗi; công cụ của agent chạy trong `ChatWindow.Tick`, tức luồng chính.
+- **Gửi lại `tool_calls` nguyên văn.** Gemini kèm chữ ký phải trả lại đúng; Groq thì từ chối trường lạ khác trong tin nhắn, nên các trường còn lại phải bỏ.
 - **Lúc chết, game dọn đồ và đồ ăn ngay.** `SessionTracker` vì vậy dùng ảnh chụp cuối khi còn sống. Đừng đọc lại từ player đã chết.
 - **Máu tối đa tụt khi món ăn hết hạn** kéo theo máu hiện tại. Trường hợp này không được tính là sát thương.
 - **Object Unity đã hủy không phải `null` của C#.** `GameReader` nhận hàm `alive` từ plugin để kiểm tra.

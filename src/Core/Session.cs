@@ -129,6 +129,7 @@ namespace VikingCoach.Core
                 ",\"ei\":" + Json.Num(s.Eitr) + ",\"eiMax\":" + Json.Num(s.MaxEitr) +
                 ",\"armor\":" + Json.Num(s.Armor) + ",\"weight\":" + Json.Num(s.Weight) +
                 ",\"biome\":" + Json.Str(s.Biome) + ",\"weapon\":" + Json.Str(weapon?.Id ?? "") +
+                ",\"skill\":" + Json.Str(weapon?.Skill ?? "") +
                 ",\"foods\":" + Json.Str(string.Join("|", s.Foods.Select(f => f.Id))) +
                 ",\"rested\":" + (Coach.Has(s, "rested") ? "true" : "false") + "}";
         }
@@ -167,6 +168,30 @@ namespace VikingCoach.Core
                 if (result.Count >= count) break;
             }
             return result.Skip(Math.Max(0, result.Count - count)).ToList();
+        }
+
+        /// <summary>Cộng thói quen từ các phiên gần nhất. Khoảng hở dài giữa hai mẫu (đã rời thế giới) không tính.</summary>
+        public static void LoadHabits(string dir, int maxFiles, string sinceUtc, Habits all, Habits since)
+        {
+            var files = Files(dir);
+            foreach (var file in files.Skip(Math.Max(0, files.Length - maxFiles)))
+            {
+                DateTime? last = null;
+                foreach (var line in File.ReadLines(file).Where(l => l.StartsWith("{\"t\":\"sample\"")))
+                {
+                    var ts = Json.Field(line, "ts");
+                    if (!DateTime.TryParse(ts, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var t)) continue;
+                    var gap = last.HasValue ? (float)(t - last.Value).TotalSeconds : 0;
+                    last = t;
+                    if (gap <= 0 || gap > 330) continue;
+                    float F(string k) => float.TryParse(Json.Field(line, k), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
+                    var foods = Json.Field(line, "foods");
+                    void To(Habits h) => h.Add(Json.Field(line, "skill"), Json.Field(line, "biome"), F("armor"), F("hpMax") > 0 ? F("hp") / F("hpMax") : 1,
+                        foods.Length == 0 ? 0 : foods.Split('|').Length, Json.Field(line, "rested") == "true", gap);
+                    To(all);
+                    if (sinceUtc.Length > 0 && string.CompareOrdinal(ts, sinceUtc) > 0) To(since);
+                }
+            }
         }
 
         /// <summary>Giữ lại N phiên mới nhất. N &lt;= 0 nghĩa là không xóa.</summary>

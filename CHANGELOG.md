@@ -2,9 +2,48 @@
 
 Phiên bản theo [SemVer](https://semver.org/lang/vi/).
 
-## Chưa phát hành
+## 0.5.0 - 2026-12-28
 
-- Sửa lỗi build với .NET SDK 10 (GitHub Actions): ghim C# 12 và gọi rõ `Enumerable.Reverse`. DLL không đổi hành vi.
+- Báo lỗi AI nói ngắn gọn lý do và việc cần làm, kèm nút bấm ngay tại chỗ: Nhập lại key, Chọn model khác, Thử lại, Đổi AI.
+- Danh sách model chỉ còn model miễn phí. Gõ tay tên khác thì có cảnh báo có thể mất tiền.
+- Cuộn danh sách dài bằng lăn chuột, kéo thanh cuộn, nút Trước/Sau hoặc PgUp/PgDn. Lăn chuột đọc thêm từ `ZInput` của game.
+- Hướng dẫn cài BepInEx và mod từng bước: `docs/INSTALL.md`. Bản phát hành có thêm `VikingCoach-manual.zip`, giải nén thẳng vào thư mục game.
+
+## 0.4.2 - 2026-12-28
+
+Sửa theo ảnh chụp trong game đầu tiên.
+
+- Xem model của Google AI Studio không còn báo lỗi 404: dùng địa chỉ danh sách gốc của Gemini. Chưa có key thì hiện các model miễn phí đã biết; tải lỗi thì nói đúng lý do máy chủ đưa ra.
+- Danh sách model đánh dấu "miễn phí", xếp lên đầu và lăn chuột được.
+- Model mặc định của Gemini đổi sang `gemini-3.5-flash-lite`, vì `gemini-3.5-flash` đã ngừng.
+- Màu chữ đúng trong game: bù phần Unity làm tối chữ ở không gian màu Linear.
+- Kiểm tra phông đi kèm bằng cách dựng thử chữ thật, log ghi rõ kết quả.
+
+## 0.4.1 - 2026-12-28
+
+- Sửa lỗi F8 và F9 không hiện con trỏ chuột trong game. Bản vá trước được gắn sau khi game đã biên dịch chỗ gọi, nên không có tác dụng; nay gắn ngay lúc khởi động, vá đúng nơi game khóa chuột và có đường dự phòng.
+- Khi mở F9 hoặc F8, nhân vật không nhận phím di chuyển, đánh, mở túi đồ.
+- Log có dòng `Cursor check` ở lần mở đầu tiên để chẩn đoán.
+
+## 0.4.0 - 2026-12-28
+
+Đổi hướng phần AI: từ hỏi đáp sang chỉnh khung gợi ý. Chưa chạy thử trong game, chưa gọi thử máy chủ AI thật.
+
+- Hồ sơ lối chơi: mục tiêu, kiểu đồ ăn, vũ khí chính, đồ nhắm tới, ngưỡng báo máu, luật được tắt, tối đa 8 nhắc riêng có điều kiện. Khung gợi ý kết hợp hồ sơ này với các luật có sẵn và chạy không cần AI.
+- AI thấy thêm thói quen chơi thật và những gì khung đang nhắc.
+- Thẻ thay đổi trong chat, nút Hoàn tác, màn "Khung gợi ý" để xem, xóa từng nhắc riêng hoặc về mặc định.
+- Khung tự mời chỉnh lại khi cách chơi lệch hẳn lối chơi đã đặt.
+- Thêm Cloudflare, Mistral, Z.ai.
+- Nhật ký mẫu có thêm trường `skill`.
+
+## 0.3.0 - 2026-12-28
+
+Thêm chat AI trong game. Chưa chạy thử trong game, chưa gọi thử máy chủ AI thật.
+
+- F9 mở chat. Agent xem trạng thái, lịch sử chết, tra chỉ số món đồ trong game, so sánh bộ đồ, ghi nhớ mục tiêu lối chơi.
+- Hỗ trợ Groq, OpenRouter, Google AI Studio, NVIDIA NIM, Ollama và địa chỉ tự chọn. Nhãn cho biết bên nào dùng dữ liệu để train; phải đồng ý trước khi gửi.
+- Khi chat hoặc chỉnh vị trí, con trỏ tự hiện và game không nhận phím.
+- Sửa lỗi build với .NET SDK 10: ghim C# 12 và gọi rõ `Enumerable.Reverse`.
 
 ## 0.2.0 - 2026-12-28
 

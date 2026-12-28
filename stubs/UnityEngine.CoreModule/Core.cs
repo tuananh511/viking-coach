@@ -15,6 +15,8 @@ namespace UnityEngine
         public override bool Equals(object o) => ReferenceEquals(this, o);
         public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
     }
+    public class GameObject : Object { public Component FakeComponent; public Component GetComponent(Type type) => type.IsInstanceOfType(FakeComponent) ? FakeComponent : null; }
+    public class Application { public static string FakeOpened; public static void OpenURL(string url) => FakeOpened = url; }
     public class Component : Object { }
     public class Behaviour : Component { }
     public class MonoBehaviour : Behaviour { }
@@ -63,12 +65,14 @@ namespace UnityEngine
         public static float unscaledTime => FakeNow;
         public static float unscaledDeltaTime => FakeDelta;
     }
+    public enum ColorSpace { Uninitialized = -1, Gamma = 0, Linear = 1 }
+    public sealed class QualitySettings : Object { public static ColorSpace FakeColorSpace; public static ColorSpace activeColorSpace => FakeColorSpace; }
     public enum CursorLockMode { None, Locked, Confined }
     public class Cursor { public static bool visible { get; set; } public static CursorLockMode lockState { get; set; } }
     public enum KeyCode
     {
-        None = 0, Delete = 127, UpArrow = 273, DownArrow = 274, RightArrow = 275, LeftArrow = 276, Home = 278,
-        PageUp = 280, PageDown = 281, F7 = 288, F8 = 289, RightShift = 303, LeftShift = 304
+        None = 0, Return = 13, Escape = 27, Delete = 127, UpArrow = 273, DownArrow = 274, RightArrow = 275, LeftArrow = 276, Home = 278,
+        PageUp = 280, PageDown = 281, KeypadEnter = 271, F7 = 288, F8 = 289, F9 = 290, RightShift = 303, LeftShift = 304
     }
 
     /// <summary>BepInEx đọc phím qua lớp này. Bản thật nằm ở InputLegacyModule; plugin chỉ dùng UnityInput của BepInEx.</summary>
@@ -87,7 +91,8 @@ namespace UnityEngine
         public static bool GetMouseButton(int i) => FakeMouseHeld[i];
         public static bool GetMouseButtonUp(int i) => false;
         public static Vector3 mousePosition => FakeMouse;
-        public static Vector2 mouseScrollDelta => default;
+        public static Vector2 FakeScroll;
+        public static Vector2 mouseScrollDelta => FakeScroll;
         public static bool mousePresent => true;
         public static bool anyKey => false;
         public static bool anyKeyDown => false;

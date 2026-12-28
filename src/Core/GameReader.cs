@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using VikingCoach.Core.Ai;
 
 namespace VikingCoach.Core
 {
@@ -182,6 +183,64 @@ namespace VikingCoach.Core
             foreach (DictionaryEntry kv in map)
                 if (kv.Key.ToString() == "Deaths") return (int)F(kv.Value);
             return 0;
+        }
+
+        // ---------- toàn bộ món đồ trong game, cho phần chat AI ----------
+
+        /// <summary>Đọc ObjectDB. Tốn vài chục mili giây nên chỉ gọi khi agent cần, rồi giữ lại dùng.</summary>
+        public List<CatalogItem> ReadCatalog(object player)
+        {
+            var known = new HashSet<string>(Each(Get(player, "m_knownRecipes")).Concat(Each(Get(player, "m_knownMaterial"))).Select(S));
+            var dropType = _type("ItemDrop");
+            var result = new List<CatalogItem>();
+            if (dropType == null) { Report("ItemDrop"); return result; }
+            MethodInfo getComponent = null;
+            foreach (var prefab in Each(Get(Static("ObjectDB", "instance"), "m_items")))
+            {
+                if (!_alive(prefab)) continue;
+                if (getComponent == null) getComponent = prefab.GetType().GetMethod("GetComponent", new[] { typeof(Type) });
+                if (getComponent == null) { Report("GameObject.GetComponent(Type)"); break; }
+                var data = Get(getComponent.Invoke(prefab, new object[] { dropType }), "m_itemData");
+                var sh = Get(data, "m_shared");
+                var id = S(Get(sh, "m_name"));
+                // Đòn đánh của quái cũng nằm trong ObjectDB nhưng không có icon.
+                if (!id.StartsWith("$item_") || !Each(Get(sh, "m_icons")).Any()) continue;
+                var item = new CatalogItem
+                {
+                    Id = id, Name = Localize(id), Type = S(Get(sh, "m_itemType")), Skill = S(Get(sh, "m_skillType")), Known = known.Contains(id),
+                    MaxQuality = Math.Max(1, (int)F(Get(sh, "m_maxQuality"))), Weight = F(Get(sh, "m_weight")), Move = F(Get(sh, "m_movementModifier")),
+                    EitrRegen = F(Get(sh, "m_eitrRegenModifier")), Food = F(Get(sh, "m_food")), FoodStamina = F(Get(sh, "m_foodStamina")),
+                    FoodEitr = F(Get(sh, "m_foodEitr")), FoodMinutes = F(Get(sh, "m_foodBurnTime")) / 60f,
+                    SetId = S(Get(sh, "m_setName")), SetSize = (int)F(Get(sh, "m_setSize"))
+                };
+                if (item.IsArmor) { item.Armor = F(Get(sh, "m_armor")); item.ArmorPerLevel = F(Get(sh, "m_armorPerLevel")); }
+                if (item.IsWeapon || item.Type == "Shield") item.Block = F(Get(sh, "m_blockPower"));
+                if (item.IsWeapon)
+                {
+                    var dmg = Get(sh, "m_damages");
+                    if (dmg != null)
+                        foreach (var f in dmg.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance).Where(f => f.FieldType == typeof(float)))
+                            if ((float)f.GetValue(dmg) > 0) item.Damage[f.Name.Replace("m_", "")] = (float)f.GetValue(dmg);
+                    var attack = Get(sh, "m_attack");
+                    item.AttackStamina = F(Get(attack, "m_attackStamina"));
+                    item.AttackEitr = F(Get(attack, "m_attackEitr"));
+                }
+                foreach (var r in Each(Get(sh, "m_damageModifiers"))) item.Resist.Add(S(Get(r, "m_type")) + ":" + S(Get(r, "m_modifier")));
+                if (item.SetSize > 0) item.SetEffect = Describe(Get(sh, "m_setStatusEffect"));
+                item.Effect = Describe(Get(sh, "m_equipStatusEffect"));
+                if (item.Effect.Length == 0 && item.Type == "Consumable") item.Effect = Describe(Get(sh, "m_consumeStatusEffect"));
+                result.Add(item);
+            }
+            return result;
+        }
+
+        /// <summary>Tên và mô tả hiệu ứng, một dòng ngắn, bỏ thẻ màu.</summary>
+        string Describe(object effect)
+        {
+            if (effect == null || !_alive(effect)) return "";
+            var text = Localize(S(Get(effect, "m_name"))) + ": " + Localize(S(Get(effect, "GetTooltipString")));
+            text = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", "").Replace("\r", "").Trim().Replace("\n", ", ").Trim(' ', ':', ',');
+            return text.Length > 140 ? text.Substring(0, 140) + "..." : text;
         }
 
         /// <summary>Cú đánh cuối người chơi nhận. Người chơi khác chỉ được ghi là "player", không ghi tên.</summary>

@@ -1,6 +1,6 @@
 # Tiến độ
 
-Cập nhật: 2026-12-28. Phiên bản: 0.2.0. Game mục tiêu: Valheim 1.0.21 (Unity 6000.0), PC, BepInEx 5.
+Cập nhật: 2026-12-28. Phiên bản: 0.5.0. Game mục tiêu: Valheim 1.0.21 (Unity 6000.0), PC, BepInEx 5.
 
 ## Tình trạng một câu
 
@@ -11,20 +11,32 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 | Điều | Bằng cách nào |
 |---|---|
 | Plugin build 0 lỗi, 0 cảnh báo | `dotnet build`, với BepInEx.dll 5.4.23.6 thật và stub Unity trong `stubs/` |
-| Luật gợi ý, chọn đồ ăn, phát hiện chết, đọc/ghi nhật ký, tính vị trí bảng | 21 test trong `tests/` |
+| Luật gợi ý, chọn đồ ăn, phát hiện chết, đọc/ghi nhật ký, tính vị trí bảng | Các test trong `tests/` |
 | `GameReader` đọc đúng khi API có dạng như dự kiến, và không văng lỗi khi thiếu | Test với `stubs/assembly_valheim/FakeGame.cs`, là bản giả tự viết |
 | DLL thật chạy trọn vòng: nạp, vẽ, F8, kéo chuột, phím mũi tên, ẩn bảng, lưu cấu hình, ghi lần chết; bảng không đè nhau ở 720p, 1080p, 1440p, 3440x1440 | `dotnet run --project tools/sim`, với Unity và game **giả lập**. Không thay được việc thử trong game |
+| Chat AI trọn luồng: chọn bên, đồng ý, nhập key, tải model, hỏi, tra công cụ, trả lời, báo lỗi | `tools/sim` với máy chủ AI **giả** trên localhost, qua đúng mã mạng của mod |
+| Chặn phím và thả chuột bằng Harmony | Chạy trên Mono 6.8 với class game giả, gọi trực tiếp (không qua reflection) trước và sau khi bật. Không chạy được trên .NET 8 nên `tools/sim` bỏ qua phần này |
+| Điều khoản dữ liệu của các bên AI | Đọc trang gốc ngày 2026-12-28, xem `docs/AI_PROVIDERS.md` |
 | Giao diện HUD | Xem ảnh dựng từ lệnh vẽ thật của `Hud.cs`. Cách khử răng cưa của Unity có thể khác đôi chút |
 | Tên thành viên Valheim | Đối chiếu mã nguồn các mod đã cập nhật sau bản 1.0, chi tiết trong `docs/VALHEIM_API.md` |
 | Trang xem lại | Mở bằng Chromium với dữ liệu mẫu, khổ rộng và khổ điện thoại |
 
 ## Chưa kiểm chứng
 
-- [ ] DLL nạp được và HUD hiện trong game thật.
-- [ ] Phông đi kèm nạp được bằng `new Font(đường dẫn)` trong bản game đã build. Dự phòng tự động: Segoe UI, và log có cảnh báo `Bundled font`.
+- [x] DLL nạp được trong game thật (người dùng xác nhận với 0.4.0).
+- [ ] Phông đi kèm nạp được bằng `new Font(đường dẫn)`. **Trong game thật, 0.4.1 rơi về Segoe UI** (thấy qua ảnh chụp). 0.4.2 đổi cách kiểm tra và ghi log dòng `Bundled font`; chờ log để biết là phép kiểm tra sai hay Unity không nạp được. Nếu không nạp được, hướng tiếp theo là vẽ chữ bằng TextMeshPro.
+- [ ] Màu chữ sau khi bù Linear khớp với màu trong mã.
 - [ ] Icon món đồ hiện đúng hình (sprite nằm trong ảnh gộp, vẽ theo `textureRect`). Nếu không đọc được thì ô trang bị hiện hai chữ đầu của tên.
-- [ ] Góc bo của `GUI.DrawTexture` hiển thị đúng.
-- [ ] Con trỏ chuột kéo được bảng khi mở menu Esc, và không bấm nhầm nút menu bên dưới.
+- [x] Góc bo của `GUI.DrawTexture` hiển thị đúng (ảnh chụp 0.4.1).
+- [ ] **Gọi AI thật**: chưa thử với bên nào. Cần xem HTTPS có chạy trong Mono của game không, tên model mặc định còn dùng được không, model có dùng công cụ tốt không.
+- [ ] Chất lượng chỉnh khung: chưa đánh giá với model thật. Cần xem AI có hỏi quá nhiều không, nhắc riêng có đúng tình huống không, có tắt nhầm luật hữu ích không. Lời nhắc trong `Agent.SystemPrompt` nên chỉnh sau khi đọc vài chục câu trả lời.
+- [x] Mở F9 thì con trỏ hiện và bấm được (ảnh chụp 0.4.1).
+- [ ] F8 kéo bảng, nhân vật đứng yên khi mở F9, đóng lại thì điều khiển bình thường.
+- [ ] Lăn chuột trong danh sách model và khung chat (đọc `UnityInput` rồi tới `ZInput.GetMouseScrollWheel`). Đã có nút và thanh kéo dự phòng.
+- [ ] Lọc model miễn phí với dữ liệu OpenRouter thật; mới thử bằng dữ liệu mẫu theo tài liệu của họ.
+- [ ] Các bước trong `docs/INSTALL.md` chưa có người mới làm theo từ đầu.
+- [ ] Gõ tiếng Việt bằng Unikey/EVKey và dán key bằng Ctrl+V trong ô nhập.
+- [ ] Đọc `ObjectDB`: số món hợp lý (log có dòng `Item catalog`), không khựng lâu ở câu hỏi đầu.
 - [ ] Vị trí mặc định không đè HUD gốc của game ở 1080p, 1440p, màn hình siêu rộng.
 - [ ] `m_lastHit` còn giữ kẻ tấn công ở thời điểm đọc. Nếu không, lần chết ghi kẻ giết "không rõ".
 - [ ] `Hud.m_userHidden` còn tồn tại ở 1.0. Nếu không, HUD mod vẫn hiện khi ẩn HUD game, log có một cảnh báo.
@@ -50,7 +62,8 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 4. So sánh vũ khí theo sát thương thật, gợi ý kháng theo vùng.
 5. Dịch tên vùng.
 6. Đóng gói cho Thunderstore: `manifest.json`, `icon.png` 256x256.
-7. Tùy chọn: dashboard trực tiếp trên màn hình thứ hai qua `localhost`, tắt sẵn. Cần xem lại nguyên tắc "không mã mạng".
+7. Cho agent biết điểm yếu của quái và nguyên liệu công thức (`ObjectDB.m_recipes`), để gợi ý theo vùng và theo độ khó kiếm đồ.
+8. Hồ sơ lối chơi riêng cho từng nhân vật (đi cùng việc 3).
 
 ## Quyết định đã chốt
 
@@ -59,8 +72,14 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 | Mod chạy trong game, không đọc bộ nhớ từ ngoài hay đọc file save | Có dữ liệu trực tiếp; file save chỉ ghi định kỳ và đọc bộ nhớ ngoài rất dễ hỏng |
 | Chỉ client, không cần server cài | Người dùng là khách trên server chung |
 | Truy cập Valheim bằng reflection | Build không cần file game, và game đổi API thì chỉ mất phần dữ liệu đó. Cái giá là trình biên dịch không bắt lỗi gõ sai tên |
-| Không dùng Harmony | Chỉ đọc theo chu kỳ là đủ, ít xung đột với mod khác |
+| Chỉ dùng Harmony để chặn phím và thả chuột, vá ngay trong `Awake` | Đọc dữ liệu theo chu kỳ là đủ. Vá muộn thì vô hiệu vì Mono nhúng thẳng hàm ngắn vào nơi gọi |
+| Agent tự viết, gọi công cụ, không nhúng kiến thức Valheim | Model nhớ sai số liệu và không biết đồ mới của 1.0. Đọc `ObjectDB` luôn đúng bản đang chạy |
+| AI sinh ra hồ sơ và luật, không sinh ra từng gợi ý | Khung phải phản ứng tức thì, chạy được khi hết hạn mức, và không gửi dữ liệu liên tục. Người dùng yêu cầu rõ: khung gợi ý là chính, chat chỉ để chỉnh khi lệch |
+| Nhắc riêng dùng điều kiện có sẵn, không cho AI viết mã | Kiểm tra được, không thể làm hỏng game |
+| Người dùng tự mang key | Không có máy chủ trung gian, không tốn chi phí, mỗi người tự chọn điều khoản dữ liệu |
+| Không hỗ trợ model miễn phí của OpenCode | Tài liệu của họ ghi chỉ dùng được trong OpenCode; giả làm OpenCode là lách quy định |
+| OpenRouter luôn gửi `data_collection: deny` | Một số model miễn phí được phép train; chặn ở từng yêu cầu chắc hơn là nhờ người dùng tự chỉnh |
+| Key để ngoài thư mục config | Trình quản lý mod xuất cả config khi chia sẻ profile |
 | Vẽ bằng IMGUI | Không cần asset bundle hay TextMeshPro. Đổi sang uGUI nếu FPS bị ảnh hưởng |
-| Kéo bảng khi mở menu Esc, không tự giải phóng chuột | Từ 1.0 game tự khóa chuột mỗi khung hình; can thiệp phải vá `GameCamera` |
 | Nhúng phông vào DLL | Phông mặc định của Unity trông thô và phông hệ thống mỗi máy một khác. Giữ nguyên file gốc để đúng giấy phép OFL |
 | Test runner tự viết, không xUnit | Repo không phụ thuộc gói NuGet nào |

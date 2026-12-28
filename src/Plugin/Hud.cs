@@ -4,6 +4,7 @@ using BepInEx;
 using BepInEx.Configuration;
 using UnityEngine;
 using VikingCoach.Core;
+using static VikingCoach.Ui;
 
 namespace VikingCoach
 {
@@ -13,30 +14,21 @@ namespace VikingCoach
         // Kích thước ở màn hình cao 1080px, nhân với Unit khi vẽ.
         const float Pad = 12, TitleH = 28, LineH = 20, BarH = 5, BarRowH = 32, IconSize = 30, IconRowH = 39, TileSize = 38, TileGap = 6, Margin = 12, AnchorH = 60;
 
-        static readonly Color Gold = new Color(0.89f, 0.74f, 0.47f, 1f), Ink = new Color(0.95f, 0.92f, 0.86f, 1f), Dim = new Color(0.72f, 0.68f, 0.61f, 1f);
-
         sealed class Slot { public ConfigEntry<float> X, Y; public ConfigEntry<bool> Visible; public Rect Rect; }
 
         readonly Dictionary<string, Slot> _slots = new Dictionary<string, Slot>();
         readonly ConfigFile _config;
-        readonly ConfigEntry<float> _scale, _opacity;
-        readonly ConfigEntry<string> _font;
-        readonly HudFonts _fonts;
-        GUIStyle _title, _body, _bodyRight, _small, _smallRight, _wrap, _center, _tiny;
-        int _fontSize;
+        readonly Ui _ui;
         string _selected = PanelBuilder.Ids[0], _drag;
         Vector2 _grab;
 
         public List<Panel> Panels = new List<Panel>();
         public bool Editing { get; private set; }
 
-        public Hud(ConfigFile config, HudFonts fonts)
+        public Hud(ConfigFile config, Ui ui)
         {
-            _fonts = fonts;
+            _ui = ui;
             _config = config;
-            _scale = config.Bind("Display", "Scale", 1f, new ConfigDescription("HUD size, on top of automatic scaling with screen height.", new AcceptableValueRange<float>(0.5f, 2.5f)));
-            _opacity = config.Bind("Display", "Background", 0.72f, new ConfigDescription("Panel background opacity.", new AcceptableValueRange<float>(0f, 1f)));
-            _font = config.Bind("Display", "Font", "", "Installed system font to use for text, e.g. Segoe UI. Empty uses the bundled font. Needs a game restart.");
             foreach (var id in PanelBuilder.Ids)
             {
                 var d = PanelLayout.Defaults[id];
@@ -50,14 +42,7 @@ namespace VikingCoach
             }
         }
 
-        float Unit => Mathf.Max(0.5f, Screen.height / 1080f) * _scale.Value;
-        static bool CursorFree => Cursor.visible && Cursor.lockState != CursorLockMode.Locked;
-
-        /// <summary>Tọa độ chuột theo hệ IMGUI (gốc ở góc trên trái).</summary>
-        static Vector2 Mouse
-        {
-            get { var m = UnityInput.Current.mousePosition; return new Vector2(m.x, Screen.height - m.y); }
-        }
+        float Unit => _ui.Unit;
 
         public void ToggleEdit()
         {
@@ -136,7 +121,7 @@ namespace VikingCoach
         public void Draw(string editKey)
         {
             var u = Unit;
-            EnsureStyles((int)Mathf.Max(10, Mathf.RoundToInt(14 * u)));
+            _ui.Begin();
             var saved = GUI.color;
             foreach (var p in Panels)
             {
@@ -161,13 +146,13 @@ namespace VikingCoach
             float x = slot.Rect.x + pad, y = slot.Rect.y + pad;
             var selected = Editing && p.Id == _selected;
 
-            Box(slot.Rect, new Color(0.075f, 0.068f, 0.06f, Mathf.Max(_opacity.Value, Editing ? 0.8f : 0f) * alpha), 8 * u);
+            Box(slot.Rect, new Color(0.075f, 0.068f, 0.06f, Mathf.Max(_ui.Opacity, Editing ? 0.8f : 0f) * alpha), 8 * u);
             Outline(slot.Rect, Fade(Gold, selected ? 1f : 0.22f * alpha), selected ? 2 : 1, 8 * u);
 
             // Trừ 4 để chữ hoa của phông tiêu đề nằm sát lề trên như lề trái.
             var title = new Rect(x, y - Px(4 * u), inner, Px(24 * u));
-            Label(title, p.Title, _title, Fade(Gold, alpha));
-            Label(title, slot.Visible.Value ? p.Aside : VikingCoach.Core.Text.Get("edit.hidden"), _smallRight, Fade(Dim, alpha));
+            Label(title, p.Title, _ui.Title, Fade(Gold, alpha));
+            Label(title, slot.Visible.Value ? p.Aside : VikingCoach.Core.Text.Get("edit.hidden"), _ui.SmallRight, Fade(Dim, alpha));
             y += Px(TitleH * u);
 
             foreach (var r in p.Rows)
@@ -189,7 +174,7 @@ namespace VikingCoach
             {
                 float mark = Px(3 * u), indent = Px(12 * u), th = RowHeight(r, inner, u) - Px(7 * u);
                 Box(new Rect(x, y + Px(2 * u), mark, th - Px(4 * u)), tone, mark / 2);
-                Label(new Rect(x + indent, y, inner - indent, th), r.Left, _wrap, Fade(r.Tone == Tone.Critical ? new Color(1f, 0.78f, 0.74f, 1f) : Ink, alpha));
+                Label(new Rect(x + indent, y, inner - indent, th), r.Left, _ui.Wrap, Fade(r.Tone == Tone.Critical ? new Color(1f, 0.78f, 0.74f, 1f) : Ink, alpha));
                 return;
             }
 
@@ -202,10 +187,10 @@ namespace VikingCoach
             }
 
             // Chừa đúng bề rộng chữ bên phải để tên món dài bị cắt thay vì đè lên số.
-            var rightW = r.Right.Length > 0 ? _bodyRight.CalcSize(new GUIContent(r.Right)).x + 8 * u : 0;
+            var rightW = r.Right.Length > 0 ? _ui.BodyRight.CalcSize(new GUIContent(r.Right)).x + 8 * u : 0;
             var urgent = r.Tone == Tone.Critical || r.Tone == Tone.Warning;
-            Label(new Rect(x, y, inner - rightW, Px(LineH * u)), r.Left, _body, Fade(r.HasIcon && r.Right.Length > 0 ? Ink : Dim, alpha));
-            if (rightW > 0) Label(new Rect(x, y, inner, Px(LineH * u)), r.Right, _bodyRight, urgent ? tone : Fade(Ink, alpha));
+            Label(new Rect(x, y, inner - rightW, Px(LineH * u)), r.Left, _ui.Body, Fade(r.HasIcon && r.Right.Length > 0 ? Ink : Dim, alpha));
+            if (rightW > 0) Label(new Rect(x, y, inner, Px(LineH * u)), r.Right, _ui.BodyRight, urgent ? tone : Fade(Ink, alpha));
             if (r.Bar >= 0) DrawBar(new Rect(x, y + Px((LineH + 2) * u), inner, Px(BarH * u)), r.Bar, tone, alpha);
         }
 
@@ -216,19 +201,19 @@ namespace VikingCoach
             if (urgent) Outline(r, Fade(Tint(t.Tone), alpha), 1, 6 * u);
             // Không có icon thì dùng hai chữ đầu của tên để vẫn nhận ra món đồ.
             if (!DrawIcon(t.Icon, new Rect(r.x, r.y - Px(2 * u), r.width, r.height), 4 * u, alpha))
-                Label(new Rect(r.x, r.y - Px(2 * u), r.width, r.height), t.Name.Length > 2 ? t.Name.Substring(0, 2) : t.Name, _center, Fade(Ink, alpha));
+                Label(new Rect(r.x, r.y - Px(2 * u), r.width, r.height), t.Name.Length > 2 ? t.Name.Substring(0, 2) : t.Name, _ui.Center, Fade(Ink, alpha));
             if (t.Quality > 1)
             {
                 var chip = new Rect(r.x + r.width - Px(13 * u), r.y, Px(13 * u), Px(15 * u));
                 Box(chip, new Color(0.075f, 0.068f, 0.06f, 0.85f * alpha), 4 * u);
-                Label(chip, t.Quality.ToString(), _tiny, Fade(Gold, alpha));
+                Label(chip, t.Quality.ToString(), _ui.Tiny, Fade(Gold, alpha));
             }
             if (t.Bar >= 0) DrawBar(new Rect(r.x + Px(4 * u), r.y + r.height - Px(6 * u), r.width - 2 * Px(4 * u), Px(3 * u)), t.Bar, Fade(Tint(t.Tone), alpha), alpha);
         }
 
         float RowHeight(Row r, float inner, float u)
         {
-            if (r.Tip) return Px(Mathf.Max(LineH * u, _wrap.CalcHeight(new GUIContent(r.Left), inner - Px(12 * u))) + 7 * u);
+            if (r.Tip) return Px(Mathf.Max(LineH * u, _ui.Wrap.CalcHeight(new GUIContent(r.Left), inner - Px(12 * u))) + 7 * u);
             return Px((r.HasIcon ? IconRowH : r.Bar >= 0 ? BarRowH : LineH + 3) * u);
         }
 
@@ -239,9 +224,9 @@ namespace VikingCoach
             Box(box, new Color(0.075f, 0.068f, 0.06f, 0.94f), 8 * u);
             Outline(box, Fade(Gold, 0.5f), 1, 8 * u);
             var r = new Rect(box.x + pad, box.y + pad - Px(3 * u), w - 2 * pad, Px(24 * u));
-            Label(r, VikingCoach.Core.Text.Get("edit.title", VikingCoach.Core.Text.Get("panel." + _selected)), _title, Gold);
-            Label(new Rect(r.x, box.y + pad + Px(26 * u), r.width, line), VikingCoach.Core.Text.Get(CursorFree ? "edit.mouse" : "edit.nomouse"), _body, Ink);
-            Label(new Rect(r.x, box.y + pad + Px(26 * u) + line, r.width, line), VikingCoach.Core.Text.Get("edit.keys", editKey), _small, Dim);
+            Label(r, VikingCoach.Core.Text.Get("edit.title", VikingCoach.Core.Text.Get("panel." + _selected)), _ui.Title, Gold);
+            Label(new Rect(r.x, box.y + pad + Px(26 * u), r.width, line), VikingCoach.Core.Text.Get(CursorFree ? "edit.mouse" : "edit.nomouse"), _ui.Body, Ink);
+            Label(new Rect(r.x, box.y + pad + Px(26 * u) + line, r.width, line), VikingCoach.Core.Text.Get("edit.keys", editKey), _ui.Small, Dim);
         }
 
         static Color Tint(Tone t)
@@ -257,41 +242,6 @@ namespace VikingCoach
                 case Tone.Eitr: return new Color(0.62f, 0.52f, 0.95f, 1f);
                 default: return Ink;
             }
-        }
-
-        // ---------- vẽ cơ bản ----------
-
-        /// <summary>Chữ đặt lệch nửa pixel sẽ bị nhòe, nên mọi tọa độ đều làm tròn.</summary>
-        static float Px(float v) => Mathf.RoundToInt(v);
-
-        static Color Fade(Color c, float a) => new Color(c.r, c.g, c.b, c.a * a);
-
-        static void Label(Rect r, string text, GUIStyle style, Color c)
-        {
-            if (text.Length == 0) return;
-            // Bóng mờ để chữ còn đọc được trên nền tuyết hay khi giảm độ đậm của bảng.
-            GUI.color = new Color(0, 0, 0, 0.55f * c.a);
-            GUI.Label(new Rect(r.x + 1, r.y + 1, r.width, r.height), text, style);
-            GUI.color = c;
-            GUI.Label(r, text, style);
-        }
-
-        static void Box(Rect r, Color c, float radius)
-        {
-            GUI.color = Color.white;
-            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, c, 0, radius);
-        }
-
-        static void Outline(Rect r, Color c, float thickness, float radius)
-        {
-            GUI.color = Color.white;
-            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, c, thickness, radius);
-        }
-
-        static void DrawBar(Rect r, float fraction, Color c, float alpha)
-        {
-            Box(r, new Color(1, 1, 1, 0.13f * alpha), r.height / 2);
-            if (fraction > 0) Box(new Rect(r.x, r.y, Mathf.Max(r.height, Px(r.width * fraction)), r.height), c, r.height / 2);
         }
 
         static readonly Dictionary<Sprite, Rect> IconUv = new Dictionary<Sprite, Rect>();
@@ -314,29 +264,6 @@ namespace VikingCoach
             GUI.color = new Color(1, 1, 1, alpha);
             GUI.DrawTextureWithTexCoords(new Rect(Px(r.x + inset), Px(r.y + inset), Px(size), Px(size)), sprite.texture, uv);
             return true;
-        }
-
-        void EnsureStyles(int size)
-        {
-            if (_body != null && _fontSize == size) return;
-            _fontSize = size;
-            // Style chỉ tạo được trong OnGUI. Màu chữ để trắng, tô qua GUI.color.
-            var body = _fonts.Body(_font.Value, size);
-            GUIStyle Style(Font font, float scale, TextAnchor anchor, bool wrap = false)
-            {
-                var s = new GUIStyle { font = font, fontSize = Mathf.RoundToInt(size * scale), alignment = anchor, wordWrap = wrap, richText = false, clipping = TextClipping.Clip };
-                s.normal.textColor = Color.white;
-                return s;
-            }
-            _title = Style(_fonts.Title(_font.Value, size), 1.3f, TextAnchor.MiddleLeft);
-            _body = Style(body, 1f, TextAnchor.MiddleLeft);
-            _bodyRight = Style(body, 1f, TextAnchor.MiddleRight);
-            _small = Style(body, 0.88f, TextAnchor.MiddleLeft);
-            _smallRight = Style(body, 0.88f, TextAnchor.MiddleRight);
-            _tiny = Style(body, 0.78f, TextAnchor.MiddleCenter);
-            _center = Style(body, 1f, TextAnchor.MiddleCenter);
-            _wrap = Style(body, 1f, TextAnchor.UpperLeft, true);
-            _wrap.clipping = TextClipping.Overflow;
         }
     }
 }

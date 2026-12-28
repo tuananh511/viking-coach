@@ -41,9 +41,9 @@ namespace VikingCoach.Core
     {
         public static readonly string[] Ids = { "vitals", "food", "coach", "gear", "session" };
 
-        public static List<Panel> Build(PlayerSnapshot s, SessionStats session, List<Tip> tips) => new List<Panel>
+        public static List<Panel> Build(PlayerSnapshot s, SessionStats session, List<Tip> tips, string planName = "") => new List<Panel>
         {
-            Vitals(s), Food(s), CoachPanel(tips), Gear(s), Session(s, session)
+            Vitals(s), Food(s), CoachPanel(tips, planName), Gear(s), Session(s, session)
         };
 
         static Panel New(string id, float width, string aside) => new Panel { Id = id, Title = Text.Get("panel." + id), Width = width, Aside = aside };
@@ -74,9 +74,9 @@ namespace VikingCoach.Core
             return p;
         }
 
-        static Panel CoachPanel(List<Tip> tips)
+        static Panel CoachPanel(List<Tip> tips, string planName)
         {
-            var p = New("coach", 330, "");
+            var p = New("coach", 330, planName);
             foreach (var t in tips)
                 p.Rows.Add(new Row
                 {

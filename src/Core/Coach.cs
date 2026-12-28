@@ -18,14 +18,24 @@ namespace VikingCoach.Core
     {
         public const int HistoryWindow = 5;
 
-        public static List<Tip> Evaluate(PlayerSnapshot s, IReadOnlyList<DeathRecord> deaths, PlayStyle style, int max)
+        /// <summary>Chơi ít nhất chừng này giây với vũ khí thì mới kết luận là lệch lối chơi.</summary>
+        public const float DriftMinSeconds = 1800;
+
+        public static List<Tip> Evaluate(PlayerSnapshot s, IReadOnlyList<DeathRecord> deaths, PlayStyle style, int max) =>
+            Evaluate(s, deaths, style, max, new CoachProfile(), null, "");
+
+        /// <summary>Luật có sẵn + hồ sơ lối chơi. habits là thói quen kể từ lần chỉnh hồ sơ gần nhất.</summary>
+        public static List<Tip> Evaluate(PlayerSnapshot s, IReadOnlyList<DeathRecord> deaths, PlayStyle style, int max, CoachProfile profile, Habits habits, string chatKey)
         {
             var tips = new List<Tip>();
             if (s.Dead) return tips;
-            void Add(Severity sev, string key, params object[] args) =>
-                tips.Add(new Tip { Key = key, Severity = sev, Message = Text.Get(key, args) });
+            if (profile.FoodStyle != PlayStyle.Auto) style = profile.FoodStyle;
+            void Add(Severity sev, string key, params object[] args)
+            {
+                if (!profile.Mutes(key)) tips.Add(new Tip { Key = key, Severity = sev, Message = Text.Get(key, args) });
+            }
 
-            if (s.HealthFraction < 0.3f) Add(Severity.Critical, "tip.hp", Text.Num(s.HealthFraction * 100));
+            if (s.HealthFraction < profile.HpWarn / 100) Add(Severity.Critical, "tip.hp", Text.Num(s.HealthFraction * 100));
 
             var frost = Has(s, "frostres");
             if (Has(s, "freezing") && !frost) Add(Severity.Critical, "tip.freezing");
@@ -33,6 +43,11 @@ namespace VikingCoach.Core
             if (!poisonRes && Has(s, "poison")) Add(Severity.Critical, "tip.poisoned");
             if (s.Biome == "Swamp" && !poisonRes)
                 Add(Severity.Warning, s.Items.Any(i => Contains(i.Id, "poisonres")) ? "tip.swamp.drink" : "tip.swamp.none");
+
+            // Nhắc riêng của người chơi đứng trước các luật chung cùng mức.
+            foreach (var r in profile.Reminders.Where(r => r.Matches(s)))
+                tips.Add(new Tip { Key = "custom", Severity = r.Important ? Severity.Critical : Severity.Warning, Message = r.Message });
+            PlanTips(s, profile, habits, chatKey, Add);
 
             FoodTips(s, FoodPlanner.Resolve(style, s), Add);
 
@@ -43,7 +58,7 @@ namespace VikingCoach.Core
                 Add(Severity.Warning, "tip.weight", Text.Num(s.Weight / s.MaxWeight * 100));
 
             DeathTips(s, deaths, Add);
-            BuildTips(s, Add);
+            BuildTips(s, profile, Add);
 
             if (!Has(s, "rested")) Add(Severity.Info, "tip.rested");
 
@@ -82,9 +97,25 @@ namespace VikingCoach.Core
             if (hungry >= 3 && s.Foods.Count < FoodPlanner.Slots) add(Severity.Warning, "tip.death.food", hungry, recent.Count);
         }
 
-        static void BuildTips(PlayerSnapshot s, AddTip add)
+        static void PlanTips(PlayerSnapshot s, CoachProfile p, Habits habits, string chatKey, AddTip add)
         {
-            foreach (var worn in s.Items.Where(i => i.Equipped && i.IsArmorPiece))
+            var wear = s.Items.FirstOrDefault(i => !i.Equipped && i.IsArmorPiece && p.Targets(i.Id) && !s.Items.Any(w => w.Equipped && w.Type == i.Type && p.Targets(w.Id)));
+            if (wear != null) add(Severity.Info, "tip.plan.wear", wear.Name);
+
+            if (p.Skills.Count == 0) return;
+            var held = s.Items.FirstOrDefault(i => i.Equipped && i.IsWeapon);
+            var mine = s.Items.Where(i => !i.Equipped && i.IsWeapon && p.Skills.Contains(i.Skill)).OrderByDescending(i => p.Targets(i.Id)).FirstOrDefault();
+            if (held != null && mine != null && !p.Skills.Contains(held.Skill)) add(Severity.Info, "tip.plan.weapon", held.Name, mine.Name);
+
+            // Chơi khác hẳn điều đã nói: có thể người chơi đã đổi ý, nên mời chỉnh lại thay vì nhắc mãi theo hồ sơ cũ.
+            if (habits != null && habits.WeaponSeconds >= DriftMinSeconds && habits.Share(p.Skills) < 0.35f)
+                add(Severity.Info, "tip.plan.drift", p.Name.Length > 0 ? p.Name : Text.Skill(p.Skills[0]), Text.Skill(habits.TopSkill), chatKey);
+        }
+
+        static void BuildTips(PlayerSnapshot s, CoachProfile profile, AddTip add)
+        {
+            // Món người chơi đã chọn theo lối chơi thì không xúi đổi sang giáp dày hơn.
+            foreach (var worn in s.Items.Where(i => i.Equipped && i.IsArmorPiece && !profile.Targets(i.Id)))
             {
                 var better = s.Items.Where(i => !i.Equipped && i.Type == worn.Type && i.Armor >= worn.Armor + 1)
                     .OrderByDescending(i => i.Armor).FirstOrDefault();
@@ -93,6 +124,7 @@ namespace VikingCoach.Core
                 break;
             }
 
+            if (profile.Skills.Count > 0) return;
             var held = s.Items.FirstOrDefault(i => i.Equipped && i.IsWeapon);
             if (held == null || held.Skill.Length == 0) return;
             s.Skills.TryGetValue(held.Skill, out var heldLevel);

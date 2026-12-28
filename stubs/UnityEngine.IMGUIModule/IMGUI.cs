@@ -9,7 +9,7 @@ namespace UnityEngine
     public class GUI
     {
         /// <summary>
-        /// ["box", x, y, w, h, r, g, b, a, viền, bo] | ["text", x, y, w, h, r, g, b, a, phông, cỡ, canh, dòng...] | ["icon", x, y, w, h, tên, a]
+        /// ["box", x, y, w, h, r, g, b, a, viền, bo] | ["text", x, y, w, h, r, g, b, a, phông, cỡ, canh, dòng...] | ["icon", x, y, w, h, tên, a] | ["group", x, y, w, h] | ["end"]
         /// </summary>
         public static readonly List<object[]> FakeCommands = new List<object[]>();
 
@@ -26,6 +26,35 @@ namespace UnityEngine
             }
             FakeCommands.Add(c.ToArray());
         }
+
+        /// <summary>Ô nhập: chữ người dùng gõ được đặt vào FakeTyped theo tên ô, ô nào vẽ tới sẽ nhận.</summary>
+        public static readonly Dictionary<string, string> FakeTyped = new Dictionary<string, string>();
+        public static string FakeFocus = "";
+        static string _next = "";
+        public static void SetNextControlName(string name) => _next = name;
+        public static void FocusControl(string name) => FakeFocus = name;
+
+        public static string TextField(Rect p, string text, int maxLength, GUIStyle s)
+        {
+            if (FakeTyped.TryGetValue(_next, out var typed)) { FakeTyped.Remove(_next); text = typed.Length > maxLength ? typed.Substring(0, maxLength) : typed; }
+            var c = s.normal.textColor;
+            var shown = text;
+            // Ô thật tự cuộn ngang; ở đây chỉ cần hiện phần cuối đang gõ.
+            while (shown.Length > 0 && s.font.FakeWidth(shown, s.fontSize) > p.width) shown = shown.Substring(1);
+            FakeCommands.Add(new object[] { "text", p.x, p.y, p.width, p.height, c.r, c.g, c.b, c.a, s.font.name, s.fontSize, s.alignment.ToString(), shown + (FakeFocus == _next ? "|" : "") });
+            return text;
+        }
+
+        public static string PasswordField(Rect p, string password, char maskChar, int maxLength, GUIStyle s)
+        {
+            if (FakeTyped.TryGetValue(_next, out var typed)) { FakeTyped.Remove(_next); password = typed; }
+            var c = s.normal.textColor;
+            FakeCommands.Add(new object[] { "text", p.x, p.y, p.width, p.height, c.r, c.g, c.b, c.a, s.font.name, s.fontSize, s.alignment.ToString(), new string(maskChar, Math.Min(40, password.Length)) + (FakeFocus == _next ? "|" : "") });
+            return password;
+        }
+
+        public static void BeginGroup(Rect p) => FakeCommands.Add(new object[] { "group", p.x, p.y, p.width, p.height });
+        public static void EndGroup() => FakeCommands.Add(new object[] { "end" });
 
         public static void DrawTexture(Rect p, Texture image, ScaleMode scaleMode, bool alphaBlend, float imageAspect, Color c, float borderWidth, float borderRadius) =>
             FakeCommands.Add(new object[] { "box", p.x, p.y, p.width, p.height, c.r, c.g, c.b, c.a, borderWidth, borderRadius });
@@ -54,14 +83,17 @@ namespace UnityEngine
         public List<string> FakeWrap(string text, float width)
         {
             var lines = new List<string>();
-            var line = "";
-            foreach (var word in text.Split(' '))
+            foreach (var paragraph in text.Split('\n'))
             {
-                var next = line.Length == 0 ? word : line + " " + word;
-                if (line.Length > 0 && font.FakeWidth(next, fontSize) > width) { lines.Add(line); line = word; }
-                else line = next;
+                var line = "";
+                foreach (var word in paragraph.Split(' '))
+                {
+                    var next = line.Length == 0 ? word : line + " " + word;
+                    if (line.Length > 0 && font.FakeWidth(next, fontSize) > width) { lines.Add(line); line = word; }
+                    else line = next;
+                }
+                lines.Add(line);
             }
-            lines.Add(line);
             return lines;
         }
     }

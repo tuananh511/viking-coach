@@ -3,6 +3,7 @@ using System.IO;
 
 namespace UnityEngine
 {
+    public struct CharacterInfo { public int advance { get; set; } }
     public enum TextAnchor { UpperLeft, UpperCenter, UpperRight, MiddleLeft, MiddleCenter, MiddleRight, LowerLeft, LowerCenter, LowerRight }
 
     /// <summary>Bản giả đọc bề rộng chữ thật từ file TTF, để xuống dòng và canh lề trong mô phỏng sát với game.</summary>
@@ -30,6 +31,9 @@ namespace UnityEngine
         }
 
         public static Font CreateDynamicFontFromOSFont(string fontname, int size) => throw new NotSupportedException("Mô phỏng chỉ dùng phông đi kèm.");
+        public bool dynamic => true;
+        public void RequestCharactersInTexture(string characters, int size) { }
+        public bool GetCharacterInfo(char ch, out CharacterInfo info, int size) { info = new CharacterInfo { advance = (int)FakeWidth(ch.ToString(), size) }; return Glyph(ch) != 0; }
         public bool HasCharacter(char c) => Glyph(c) != 0;
         public float FakeWidth(string s, int size) { float w = 0; foreach (var c in s) w += U16(_hmtx + Math.Min(Glyph(c), _metrics - 1) * 4); return w * size / _em; }
         public float FakeLineHeight(int size) => _line * size;

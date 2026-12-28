@@ -7,7 +7,7 @@
 | Khi nào | Kết quả |
 |---|---|
 | Push lên `main` hoặc mở pull request | Chạy test, build DLL, chạy thử với Unity giả lập. DLL nằm ở mục **Artifacts** cuối trang của lần chạy |
-| Đẩy tag `v*` | Như trên, rồi tạo trang **Releases** kèm `VikingCoach.dll` |
+| Đẩy tag `v*` | Như trên, rồi tạo trang **Releases** kèm `VikingCoach.dll` và `VikingCoach-manual.zip` (đóng gói bằng `tools/package.sh`) |
 
 Artifacts cần đăng nhập GitHub để tải và mặc định tự xóa sau 90 ngày, chỉ để thử. Người chơi tải ở Releases.
 
@@ -24,7 +24,7 @@ Artifacts cần đăng nhập GitHub để tải và mặc định tự xóa sau
    git push origin vX.Y.Z
    ```
 
-6. Mở Releases kiểm tra có file DLL. Nếu chưa thử kỹ trong game, bấm **Edit** và tích **Set as a pre-release**.
+6. Mở Releases kiểm tra có file DLL và file zip. Nếu chưa thử kỹ trong game, bấm **Edit** và tích **Set as a pre-release**.
 
 ## Khi Action báo đỏ
 
