@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyVersion>0.0.0.0</AssemblyVersion>
+    <NoWarn>$(NoWarn);CS0626;CS0661</NoWarn>
+  </PropertyGroup>
+  <ItemGroup></ItemGroup>
+</Project>

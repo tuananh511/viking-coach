@@ -1,0 +1,37 @@
+# Phần Valheim mà mod dựa vào
+
+Valheim không có API mod chính thức. Bảng này để biết sửa ở đâu khi game cập nhật. Mọi truy cập nằm trong `src/Core/GameReader.cs`.
+
+Độ chắc chắn:
+- **A**: thấy trong mã nguồn mod đã cập nhật sau bản 1.0 (Jotunn, EpicLoot, các mod của shudnal và aedenthorn).
+- **B**: theo hiểu biết từ các bản trước, chưa tìm thấy bằng chứng cho 1.0.
+
+| Dữ liệu | Thành viên | Mức |
+|---|---|---|
+| Người chơi | `Player.m_localPlayer` | A |
+| Chỉ số | `GetHealth`, `GetMaxHealth`, `GetStamina`, `GetEitr`, `GetMaxEitr`, `IsDead`, `GetBodyArmor` | A |
+| | `GetMaxStamina` | B |
+| Đồ ăn | `Player.GetFoods()`; `Player.Food.m_item`, `m_time` | A |
+| | `Player.Food.m_health`, `m_stamina`, `m_eitr` | B |
+| Túi đồ | `GetInventory()`, `GetAllItems()`, `GetTotalWeight()`, `GetMaxCarryWeight()` | A |
+| Món đồ | `m_shared`, `m_stack`, `m_quality`, `m_equipped`, `m_durability`, `GetMaxDurability()`, `GetArmor()`, `GetIcon()` | A |
+| Chỉ số gốc | `m_shared.m_name`, `m_itemType`, `m_skillType`, `m_useDurability`, `m_food`, `m_foodStamina`, `m_foodEitr`, `m_foodBurnTime` | A |
+| Hiệu ứng | `GetSEMan().GetStatusEffects()`, `StatusEffect.m_name`, `GetRemaningTime()` (game viết sai chính tả) | A |
+| Skill | `GetSkills().GetSkillList()`, `Skill.m_info.m_skill`, `Skill.m_level` | A |
+| Vùng | `Player.GetCurrentBiome()` | A |
+| Số lần chết | `Game.instance.GetPlayerProfile().m_playerStats[PlayerProfile.c_RawStats].m_stats[Deaths]` | A |
+| Cú đánh cuối | `Character.m_lastHit`, `HitData.m_hitType`, `HitData.GetAttacker()` | A |
+| Tên quái | `Character.m_name` | B |
+| Dịch tên | `Localization.instance.Localize(string)` | A |
+| HUD bị ẩn | `Hud.instance.m_userHidden` | B |
+
+## Thay đổi ở bản 1.0 cần nhớ
+
+- `PlayerProfile.m_playerStats` trước là một object, nay là tập hợp, dữ liệu gốc ở chỉ số `c_RawStats`. Nhiều hướng dẫn cũ sẽ sai. Mod nhận cả hai dạng.
+- Chuột bị khóa trừ khi `Menu.IsActive()` (`GameCamera.UpdateMouseCapture`). Chỉ đặt `Cursor.lockState` là không đủ.
+
+## Khi game cập nhật
+
+1. Chạy game, tìm trong `BepInEx/LogOutput.log` dòng `Valheim member not available: <Class.member>`. Mỗi thành viên hỏng báo một lần.
+2. Mở `valheim_Data/Managed/assembly_valheim.dll` trong game của bạn bằng ILSpy hoặc dnSpyEx để xem tên mới. Đừng chép mã dịch ngược vào repo.
+3. Sửa `stubs/assembly_valheim/FakeGame.cs` theo dạng mới, rồi `GameReader.cs`, rồi bảng trên.

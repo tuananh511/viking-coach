@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><title>Dựng demo</title>
+<style>@font-face{font-family:"BeVietnamPro-Medium";src:url(../../src/Plugin/Fonts/BeVietnamPro-Medium.ttf)}@font-face{font-family:"AlegreyaSC-Bold";src:url(../../src/Plugin/Fonts/AlegreyaSC-Bold.ttf)}body{margin:0}</style>
+<canvas id="c"></canvas>
+<script>
+// Vẽ lại đúng các lệnh GUI mà Hud.cs đã gọi. Cảnh nền và icon ở đây tự vẽ, không lấy từ Valheim.
+const c=document.getElementById('c'),g=c.getContext('2d');let W,H,bg;
+const M={'BeVietnamPro-Medium':[1,.265],'AlegreyaSC-Bold':[1.016,.345]}; // ascent, descent
+const rgba=(r,gg,b,a)=>`rgba(${r*255|0},${gg*255|0},${b*255|0},${a})`;
+
+// Icon trên lưới 24x24
+const P={
+ sword:x=>{x.f('#cfd3d2','M18.5 2.5 21.5 2 21 5 10.5 15.8 8.2 13.5Z');x.f('#8d9594','M21.5 2 21 5 10.5 15.8 9.4 14.7Z');x.f('#c79a4e','M5.6 12.2 7 11.4 12.8 17.2 11.8 18.6Z');x.f('#7a5232','M7.6 15 9.2 16.5 5.4 20.4 3.8 18.8Z');x.f('#c79a4e','M3 19.2a1.6 1.6 0 1 0 2.2 2.3Z')},
+ shield:x=>{x.f('#7d5a3a','M12 2.5a9.5 9.5 0 1 0 .01 0Z');x.f('#8f6b46','M12 4.6a7.4 7.4 0 0 0 0 14.8Z');x.s('#b9bdbb',1.6,'M12 2.9a9.1 9.1 0 1 0 .01 0Z');x.f('#c4c8c6','M12 9a3 3 0 1 0 .01 0Z')},
+ helmet:x=>{x.f('#a9afad','M4 14C4 7 7.5 3 12 3s8 4 8 11v3h-3.4v-2.5H13.6V20h-3.2v-5.500H7.400V17H4Z');x.f('#8a908e','M12 3c4.500 0 8 4 8 11v3h-3.400v-2.500H13.600V20H12Z');x.f('#c79a4e','M3.500 12.300h17v1.900h-17Z')},
+ chest:x=>{x.f('#a3a9a7','M7 3.500 10 5h4l3-1.500L21 7l-2.500 4L17 10v10.500H7V10l-1.500 1L3 7Z');x.f('#858b89','M12 5h2l3-1.500L21 7l-2.500 4L17 10v10.500h-5Z');x.f('#7a5232','M7 15h10v2.200H7Z')},
+ legs:x=>{x.f('#8b7355','M6.500 3h11l.8 17.500h-4.600L12 9.500l-1.700 11H5.700Z');x.f('#a3a9a7','M6 12.500h4.200l-.6 5H5.900ZM13.800 12.500H18l.2 5h-3.800Z');x.f('#6a4a30','M6.500 3h11l.1 2.400H6.400Z')},
+ cape:x=>{x.f('#7c3b34','M8 3.500h8l4.500 16.500-4 .8-1.500-1.300-3 1.800-3-1.800-1.500 1.300-4-.8Z');x.f('#64302a','M12 3.500h4l4.500 16.500-4 .8-1.500-1.300-3 1.800Z');x.f('#c79a4e','M9.500 3.500a2.500 2.500 0 0 0 5 0Z')},
+ belt:x=>{x.f('#7a5232','M2.500 9.500C8 12.500 16 12.500 21.500 9.500v5C16 17.500 8 17.500 2.500 14.500Z');x.f('#d0a558','M8.800 9.500h6.400v7H8.800Z');x.f('#7a5232','M10.600 11.300h2.800v3.400h-2.800Z')},
+ sausage:x=>{x.s('#a3523a',4.600,'M4.500 8c1 6 7 10 14 8.500');x.s('#c4725a',1.300,'M5.500 7.500c1.500 4.500 6 7.800 12 7.300')},
+ stew:x=>{x.f('#8f6b46','M3 11h18c0 5-3.500 9-9 9s-9-4-9-9Z');x.f('#6f5236','M12 11h9c0 5-3.500 9-9 9Z');x.f('#c9873f','M12 8c5 0 9 1.200 9 3s-4 3-9 3-9-1.200-9-3 4-3 9-3Z');x.f('#e8c987','M8 10.200a1.300 1 0 1 0 .01 0ZM14.500 9.600a1.500 1.100 0 1 0 .01 0Z')},
+ snake:x=>{x.f('#59615f','M3 11h18c0 5-3.500 9-9 9s-9-4-9-9Z');x.f('#454c4a','M12 11h9c0 5-3.500 9-9 9Z');x.f('#7f4630','M12 8c5 0 9 1.200 9 3s-4 3-9 3-9-1.200-9-3 4-3 9-3Z');x.f('#d99a72','M7.500 9.500h4v2h-4ZM13.500 10.200h3.500v1.800h-3.500Z')}
+};
+function icon(d,x,y,s,a){g.save();g.globalAlpha=a;g.translate(x,y);g.scale(s/24,s/24);
+  P[d]({f:(col,p)=>{g.fillStyle=col;g.fill(new Path2D(p))},s:(col,w,p)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.stroke(new Path2D(p))}});g.restore()}
+
+function scene(){
+  const o=new OffscreenCanvas(W,H),x=o.getContext('2d');let seed=11;const r=()=>(seed=seed*16807%2147483647)/2147483647,u=(a,b)=>a+(b-a)*r();
+  let q=x.createLinearGradient(0,0,0,H);[[0,'#1c2b2d'],[.55,'#53655a'],[.75,'#3a4a41'],[1,'#141b19']].forEach(s=>q.addColorStop(...s));x.fillStyle=q;x.fillRect(0,0,W,H);
+  q=x.createRadialGradient(790,170,8,790,170,330);q.addColorStop(0,'rgba(236,232,196,.75)');q.addColorStop(.12,'rgba(222,222,184,.4)');q.addColorStop(1,'rgba(222,222,184,0)');x.fillStyle=q;x.fillRect(0,0,W,H);
+  const cols=['#52645b','#3b4b44','#26332e','#131b18'];
+  cols.forEach((col,d)=>{const base=410+d*48;x.fillStyle=x.strokeStyle=col;x.lineCap='round';
+    for(let i=0;i<15-3*d;i++){const tx=d===3?(i%2?u(0,260):u(940,W)):u(-20,W+20),w=6+d*7+r()*4,lean=u(-14,14);
+      x.beginPath();x.moveTo(tx-w*1.5,base+30);x.quadraticCurveTo(tx-w*.5,base-60,tx-w*.35+lean,-10);x.lineTo(tx+w*.35+lean,-10);x.quadraticCurveTo(tx+w*.5,base-60,tx+w*1.5,base+30);x.fill();
+      for(let b=0;b<6;b++){const y=u(40,base-150),s=r()<.5?-1:1,l=u(30,85);x.lineWidth=1.200+d*1.100;x.beginPath();x.moveTo(tx+lean*.5,y);x.quadraticCurveTo(tx+s*l*.5,y-4,tx+s*l,y-u(14,40));x.stroke();x.lineWidth*=.6;x.beginPath();x.moveTo(tx+s*l*.55,y-9);x.quadraticCurveTo(tx+s*l*.8,y+4,tx+s*l*1.050,y+u(-2,12));x.stroke()}}
+    x.beginPath();x.moveTo(0,H);for(let i=0;i<=W;i+=30)x.lineTo(i,base+12+8*Math.sin(i*.011+d*2)+r()*5);x.lineTo(W,H);x.fill();
+    const f=x.createLinearGradient(0,base-90,0,base+50);f.addColorStop(0,'rgba(170,186,164,0)');f.addColorStop(.65,`rgba(170,186,164,${.26-d*.05})`);f.addColorStop(1,'rgba(170,186,164,0)');x.fillStyle=f;x.fillRect(0,base-90,W,140)});
+  // Nhân vật nhìn từ sau lưng
+  x.save();x.translate(596,470);const p=(col,s)=>{x.fillStyle=col;x.fill(new Path2D(s))};
+  p('rgba(0,0,0,.35)','M-46 118a46 9 0 1 0 92 0a46 9 0 1 0-92 0');p('#2a2420','M-17 60h14l-2 58h-15ZM4 60h14l3 58H6Z');p('#6b332d','M-24-14C-10-22 10-22 24-14L34 84C14 94-14 94-34 84Z');p('#592a25','M2-20C12-20 18-18 24-14L34 84C24 89 12 91 4 91Z');
+  p('#4a3a2c','M-30-16c18-12 42-12 60 0l3 16c-20-9-46-9-66 0Z');p('#7f8683','M-13-26C-13-46-8-54 0-54s13 8 13 28Z');p('#676e6b','M0-54c8 0 13 8 13 28H0Z');p('#a5813f','M-14-30h28v5h-28Z');p('#5b4630','M-34-4l-12 44 9 3 13-40Z');
+  p('#6e4e33','M44 14a25 25 0 1 0 .01 0');x.strokeStyle='#8a908d';x.lineWidth=4;x.beginPath();x.arc(44,39,24,0,7);x.stroke();p('#959b98','M44 32a7 7 0 1 0 .01 0');x.save();x.translate(-42,42);x.rotate(.35);p('#a9afac','M-2.500 4h5L2 78 0 84-2 78Z');p('#b58d48','M-9 0H9v5H-9Z');x.restore();x.restore();
+  q=x.createRadialGradient(W/2,H/2,250,W/2,H/2,760);q.addColorStop(0,'rgba(0,0,0,0)');q.addColorStop(1,'rgba(0,0,0,.5)');x.fillStyle=q;x.fillRect(0,0,W,H);return o}
+
+async function init(w,h){W=c.width=w;H=c.height=h;await Promise.all(Object.keys(M).map(f=>document.fonts.load(`20px "${f}"`)));g.fontKerning='none';bg=scene()}
+function draw(f){
+  g.globalAlpha=1;g.drawImage(bg,0,0);
+  for(const d of f.draw){
+    if(d[0]==='box'){const[,x,y,w,h,r,gg,b,a,bw,rad]=d,k=Math.min(rad,w/2,h/2);g.beginPath();
+      if(bw){g.roundRect(x+bw/2,y+bw/2,w-bw,h-bw,Math.max(0,k-bw/2));g.strokeStyle=rgba(r,gg,b,a);g.lineWidth=bw;g.stroke()}else{g.roundRect(x,y,w,h,k);g.fillStyle=rgba(r,gg,b,a);g.fill()}}
+    else if(d[0]==='icon')icon(d[5],d[1],d[2],d[3],d[6]);
+    else{const[,x,y,w,h,r,gg,b,a,font,size,al,...lines]=d,[as,de]=M[font],lh=(as+de)*size;g.font=`${size}px "${font}"`;g.fillStyle=rgba(r,gg,b,a);
+      g.textAlign=al.endsWith('Right')?'right':al.endsWith('Center')?'center':'left';const tx=g.textAlign==='right'?x+w:g.textAlign==='center'?x+w/2:x,top=al.startsWith('Middle')?y+(h-lh)/2:y;
+      lines.forEach((t,i)=>g.fillText(t,tx,Math.round(top+i*lh+as*size)))}}
+  if(f.cursor){const[x,y]=f.cursor;g.save();g.translate(x,y);const p=new Path2D('M0 0V18L4.500 14 7.500 21 10.500 19.700 7.600 13H13.500Z');g.fillStyle='#fff';g.fill(p);g.strokeStyle='#111';g.lineWidth=1.200;g.stroke(p);g.restore()}
+  g.textAlign='center';g.fillStyle='rgba(243,235,219,.96)';g.font='22px "AlegreyaSC-Bold"';g.shadowColor='#000';g.shadowBlur=8;g.fillText(f.caption,W/2,H-38);
+  g.font='12px "BeVietnamPro-Medium"';g.fillStyle='rgba(230,226,214,.8)';g.fillText('Mô phỏng: HUD vẽ bằng mã của mod, cảnh nền và icon tự vẽ, không phải ảnh trong game',W/2,H-15);g.shadowBlur=0}
+</script>

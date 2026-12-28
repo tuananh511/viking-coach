@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Viking Coach: xem lại phiên chơi</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--series:#257de0;--critical:#dc3c3d}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--series:#338ced}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1040px;margin:auto;padding:24px 16px 64px}h1{font-size:24px;margin:0}h2{font-size:16px;margin:0 0 12px}p{margin:4px 0;color:var(--ink2)}
+section{background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:16px;margin-top:16px}
+#drop{border-style:dashed;text-align:center}#drop.over{border-color:var(--series)}
+button,select,.file{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--axis);border-radius:6px;padding:6px 12px;cursor:pointer;max-width:100%}
+.file input{position:absolute;opacity:0;width:1px;height:1px}button:focus-visible,select:focus-visible,.file:focus-within{outline:2px solid var(--series);outline-offset:2px}
+.actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}#stats b{display:block;font-size:26px;font-weight:600}#stats span{color:var(--ink2);font-size:13px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.two section{min-width:0}
+.bar{display:grid;grid-template-columns:120px 1fr 56px;gap:8px;align-items:center;margin:8px 0;font-size:14px}.bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar i{display:block;height:12px;border-radius:0 4px 4px 0;background:var(--series);min-width:2px}.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.head h2{margin:0}
+#chart{position:relative}#chart svg{display:block;width:100%}#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--surface);font-size:12px;padding:4px 8px;border-radius:4px;white-space:nowrap;display:none}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 12px 6px 0;border-bottom:1px solid var(--grid);white-space:nowrap}th{color:var(--ink2);font-weight:500}
+[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<h1>Viking Coach: xem lại phiên chơi</h1>
+<p>Mọi thứ chạy trong trình duyệt của bạn, không có gì được tải lên.</p>
+<section id="drop">
+  <p>Thả các file <code>session-*.jsonl</code> từ thư mục <code>BepInEx/VikingCoach</code> vào đây</p>
+  <div class="actions"><label class="file">Chọn file<input id="files" type="file" multiple accept=".jsonl"></label><button id="sample">Xem dữ liệu mẫu</button></div>
+  <p id="status" role="status"></p>
+</section>
+<div id="out" hidden>
+  <section id="stats"></section>
+  <section><div class="head"><h2>Máu theo thời gian (% máu tối đa)</h2><select id="pick" aria-label="Chọn phiên"></select></div><div id="chart"></div></section>
+  <div class="two"><section><h2>Chết vì gì</h2><div id="killers"></div></section><section><h2>Thời gian cầm vũ khí (phút)</h2><div id="weapons"></div></section></div>
+  <section><div class="head"><h2>Các lần chết</h2><button id="copy">Chép tóm tắt để hỏi AI</button></div><div class="scroll"><table id="deaths"></table></div></section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id), el=(t,txt,p)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(p)p.append(e);return e};
+const nice=s=>(s||'').replace(/^\$(item|enemy)_/,'').replace(/_/g,' ')||'không rõ';
+const killer=d=>d.killer==='player'?'người chơi khác':d.killerName||nice(d.killer||d.hitType);
+const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return h?`${h} giờ ${m} phút`:m?`${m} phút`:`${s} giây`};
+const when=t=>new Date(t).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'});
+const MAX_GAP=60; // giây; khoảng trống dài hơn nghĩa là đã rời thế giới, không tính vào giờ chơi
+let sessions=[];
+
+function parse(name,text){
+  const s={name,samples:[],deaths:[],skills:{},bad:0};
+  for(const line of text.split('\n')){ if(!line.trim())continue;
+    try{const o=JSON.parse(line);if(o.t==='sample')s.samples.push(o);else if(o.t==='death')s.deaths.push(o);else if(o.t==='skills')s.skills=o.skills}catch{s.bad++}}
+  s.start=(s.samples[0]||s.deaths[0]||{}).ts; return s;
+}
+function weights(s){return s.samples.map((x,i)=>{const n=s.samples[i+1];const g=n?(new Date(n.ts)-new Date(x.ts))/1000:0;return g>0&&g<=MAX_GAP?g:0})}
+function summarize(){
+  const d=sessions.flatMap(s=>s.deaths),k={},w={};let play=0;
+  for(const x of d)k[killer(x)]=(k[killer(x)]||0)+1;
+  for(const s of sessions)weights(s).forEach((g,i)=>{play+=g;const n=s.samples[i].weapon;if(n)w[nice(n)]=(w[nice(n)]||0)+g});
+  const top=(o,n=6)=>{const a=Object.entries(o).sort((a,b)=>b[1]-a[1]);return a.length>n?[...a.slice(0,n-1),['khác',a.slice(n-1).reduce((t,x)=>t+x[1],0)]]:a};
+  return{d,play,killers:top(k),weapons:top(w).map(([n,v])=>[n,v/60]),skills:sessions.reduce((a,s)=>Object.keys(s.skills).length?s.skills:a,{})};
+}
+function bars(box,rows,fmt){box.replaceChildren();if(!rows.length){el('p','Chưa có dữ liệu.',box);return}
+  const max=Math.max(...rows.map(r=>r[1]));for(const[n,v]of rows){const r=el('div',null,box);r.className='bar';r.title=`${n}: ${fmt(v)}`;el('span',n,r);const t=el('div',null,r);el('i',null,t).style.width=v/max*100+'%';el('em',fmt(v),r)}}
+
+function show(){
+  sessions=sessions.filter(s=>s.start).sort((a,b)=>a.start<b.start?-1:1);
+  $('out').hidden=!sessions.length;if(!sessions.length)return;
+  const m=summarize(),fed=m.d.length?(m.d.reduce((a,x)=>a+x.foodCount,0)/m.d.length).toFixed(1):'-';
+  $('stats').replaceChildren();
+  for(const[v,l]of[[sessions.length,'phiên chơi'],[dur(m.play),'thời gian chơi'],[m.d.length,'lần chết'],[m.d.length?dur(m.play/m.d.length):'-','giữa hai lần chết'],[fed,'món đang ăn khi chết (tối đa 3)']]){const b=el('div',null,$('stats'));el('b',v,b);el('span',l,b)}
+  bars($('killers'),m.killers,v=>String(v));bars($('weapons'),m.weapons,v=>v<1?'<1':String(Math.round(v)));
+  $('pick').replaceChildren(...sessions.map((s,i)=>new Option(when(s.start)+(s.deaths.length?` (chết ${s.deaths.length})`:''),i)));
+  $('pick').value=sessions.length-1;chart();
+  const t=$('deaths');t.replaceChildren();if(!m.d.length){el('caption','Chưa chết lần nào.',t);return}
+  const h=el('tr',null,el('thead',null,t));for(const x of['Lúc','Kẻ giết','Kiểu','Vùng','Sống được','Món ăn','Giáp'])el('th',x,h);
+  const b=el('tbody',null,t);for(const x of[...m.d].reverse()){const r=el('tr',null,b);for(const c of[when(x.ts),killer(x),x.hitType,x.biome,dur(x.life),x.foodCount+'/3',Math.round(x.armor)])el('td',c,r)}
+}
+function chart(){
+  const s=sessions[$('pick').value],box=$('chart'),W=Math.max(300,box.clientWidth),H=220,L=38,R=8,T=10,B=24,NS='http://www.w3.org/2000/svg';box.replaceChildren();
+  const pts=s.samples.map(x=>({t:+new Date(x.ts),v:x.hpMax?x.hp/x.hpMax*100:0,x}));if(pts.length<2){el('p','Phiên này quá ngắn để vẽ.',box);return}
+  const t0=pts[0].t,t1=Math.max(pts.at(-1).t,...s.deaths.map(d=>+new Date(d.ts))),X=t=>L+(t-t0)/(t1-t0||1)*(W-L-R),Y=v=>T+(1-v/100)*(H-T-B);
+  const svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','Phần trăm máu trong phiên, dấu đỏ là lúc chết');
+  const add=(n,a,txt)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;svg.append(e);return e};
+  for(const v of[0,50,100]){add('line',{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:v?'var(--grid)':'var(--axis)'});add('text',{x:L-6,y:Y(v)+4,'text-anchor':'end','font-size':12,fill:'var(--ink2)'},v+'%')}
+  const mins=Math.round((t1-t0)/60000);add('text',{x:L,y:H-6,'font-size':12,fill:'var(--ink2)'},'0 phút');add('text',{x:W-R,y:H-6,'text-anchor':'end','font-size':12,fill:'var(--ink2)'},mins+' phút');
+  let p='';pts.forEach((q,i)=>{p+=(i&&q.t-pts[i-1].t<=MAX_GAP*1000?'L':'M')+X(q.t).toFixed(1)+' '+Y(q.v).toFixed(1)});
+  add('path',{d:p,fill:'none',stroke:'var(--series)','stroke-width':2,'stroke-linejoin':'round'});
+  for(const d of s.deaths){const x=X(+new Date(d.ts));add('line',{x1:x,x2:x,y1:T,y2:Y(0),stroke:'var(--critical)','stroke-width':1});add('circle',{cx:x,cy:Y(0),r:5,fill:'var(--critical)',stroke:'var(--surface)','stroke-width':2})
+    add('text',{x:x>W-110?x-6:x+6,y:T+10,'font-size':12,'text-anchor':x>W-110?'end':'start',fill:'var(--ink)'},'Chết: '+killer(d))}
+  const cur=add('line',{y1:T,y2:Y(0),stroke:'var(--axis)',visibility:'hidden'});box.append(svg);const tip=el('div',null,box);tip.id='tip';
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),mx=(e.clientX-r.left)*W/r.width;const q=pts.reduce((a,b)=>Math.abs(X(b.t)-mx)<Math.abs(X(a.t)-mx)?b:a),x=X(q.t);
+    cur.setAttribute('x1',x);cur.setAttribute('x2',x);cur.setAttribute('visibility','visible');tip.textContent=`${Math.round((q.t-t0)/60000)} phút: ${Math.round(q.x.hp)}/${Math.round(q.x.hpMax)} máu, ${q.x.biome}`;tip.style.display='block';
+    tip.style.left=Math.min(Math.max(0,x-tip.offsetWidth/2),W-tip.offsetWidth)+'px';tip.style.top=T+16+'px'};
+  svg.onpointerleave=()=>{tip.style.display='none';cur.setAttribute('visibility','hidden')};
+}
+async function load(files){const list=[...files].filter(f=>f.name.endsWith('.jsonl'));if(!list.length){$('status').textContent='Không có file .jsonl nào.';return}
+  sessions=await Promise.all(list.map(async f=>parse(f.name,await f.text())));const bad=sessions.reduce((a,s)=>a+s.bad,0);
+  $('status').textContent=`Đã đọc ${list.length} file`+(bad?`, bỏ qua ${bad} dòng hỏng.`:'.');show()}
+function sample(){let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,t0=Date.UTC(2026,0,5,12);
+  const one=(day,n,kills)=>{let hp=100,out=[],life=0;for(let i=0;i<n;i++){const ts=new Date(t0+day*864e5+i*1e4).toISOString();life+=10;hp=Math.max(12,Math.min(110,hp+(rnd()<.12?-45*rnd():6)));const k=kills[i];
+      out.push({t:'sample',ts,hp,hpMax:110,biome:day<2?'BlackForest':'Swamp',weapon:rnd()<.8||day<2?'$item_sword_iron':'$item_bow_huntsman'});
+      if(k){out.push({t:'death',ts,killer:k[0],killerName:k[1],hitType:k[2],biome:day<2?'BlackForest':'Swamp',armor:42,life,foodCount:k[3]});hp=25;life=0}}
+    return parse('mau',out.map(x=>JSON.stringify(x)).join('\n'))};
+  sessions=[one(0,240,{90:['$enemy_troll','Troll','EnemyHit',2]}),one(2,300,{60:['$enemy_blob','Blob','Poisoned',1],210:['$enemy_draugr','Draugr','EnemyHit',2]}),one(3,330,{170:['$enemy_blob','Blob','Poisoned',2]})];
+  $('status').textContent='Đang xem dữ liệu mẫu, không phải của bạn.';show()}
+function summaryText(){const m=summarize(),f=(o,u='')=>o.map(([n,v])=>`${n}: ${Math.round(v)}${u}`).join(', ')||'không có';
+  return['Đây là thống kê chơi Valheim của tôi. Hãy chỉ ra thói quen khiến tôi hay chết và gợi ý build, đồ ăn phù hợp.',`Số phiên: ${sessions.length}, thời gian chơi: ${dur(m.play)}, chết: ${m.d.length}`,'Chết vì: '+f(m.killers),'Thời gian cầm vũ khí: '+f(m.weapons,' phút'),'Skill: '+f(Object.entries(m.skills).sort((a,b)=>b[1]-a[1])),'10 lần chết gần nhất:',
+    ...m.d.slice(-10).map(d=>`- ${killer(d)} (${d.hitType}) ở ${d.biome}, sống ${dur(d.life)}, ${d.foodCount}/3 món, giáp ${Math.round(d.armor)}`+(d.gear?`, đồ: ${d.gear.split('|').map(nice).join(', ')}`:'')+(d.foods?`, ăn: ${d.foods.split('|').map(nice).join(', ')}`:''))].join('\n')}
+$('files').onchange=e=>load(e.target.files);$('sample').onclick=sample;$('pick').onchange=chart;addEventListener('resize',()=>sessions.length&&chart());
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(summaryText());$('copy').textContent='Đã chép'}catch{prompt('Chép đoạn này:',summaryText())}setTimeout(()=>$('copy').textContent='Chép tóm tắt để hỏi AI',2000)};
+for(const n of['dragover','dragleave','drop'])$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.toggle('over',n==='dragover');if(n==='drop')load(e.dataTransfer.files)});
+</script></body></html>

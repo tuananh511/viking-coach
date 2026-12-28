@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>VikingCoach</AssemblyName>
+    <RootNamespace>VikingCoach</RootNamespace>
+    <!-- Giữ khớp với Plugin.Version. -->
+    <Version>0.2.0</Version>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- BepInEx.dll dùng net35, bản quyền LGPL-2.1: tải từ release chính thức lúc build, không đưa vào repo. -->
+    <BepInExVersion>5.4.23.6</BepInExVersion>
+    <LibDir>$(MSBuildThisFileDirectory)../../.lib/bepinex-$(BepInExVersion)/</LibDir>
+    <BepInExCore>$(LibDir)BepInEx/core/</BepInExCore>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Nhúng thẳng mã Core để người dùng chỉ phải cài một DLL. -->
+    <Compile Include="../Core/**/*.cs" LinkBase="Core" />
+    <EmbeddedResource Include="Fonts/*" LogicalName="%(Filename)%(Extension)" />
+    <Reference Include="BepInEx"><HintPath>$(BepInExCore)BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <ProjectReference Include="../../stubs/UnityEngine/UnityEngine.csproj" Private="false" />
+    <ProjectReference Include="../../stubs/UnityEngine.CoreModule/UnityEngine.CoreModule.csproj" Private="false" />
+    <ProjectReference Include="../../stubs/UnityEngine.IMGUIModule/UnityEngine.IMGUIModule.csproj" Private="false" />
+    <ProjectReference Include="../../stubs/UnityEngine.TextRenderingModule/UnityEngine.TextRenderingModule.csproj" Private="false" />
+  </ItemGroup>
+
+  <Target Name="FetchBepInEx" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(BepInExCore)BepInEx.dll')">
+    <DownloadFile SourceUrl="https://github.com/BepInEx/BepInEx/releases/download/v$(BepInExVersion)/BepInEx_win_x64_$(BepInExVersion).zip" DestinationFolder="$(LibDir)" DestinationFileName="bepinex.zip" />
+    <Unzip SourceFiles="$(LibDir)bepinex.zip" DestinationFolder="$(LibDir)" />
+  </Target>
+
+  <!-- dotnet build -c Release -p:PluginDir="...\BepInEx\plugins" để chép thẳng vào game. -->
+  <Target Name="Deploy" AfterTargets="Build" Condition="'$(PluginDir)' != ''">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginDir)" />
+  </Target>
+</Project>

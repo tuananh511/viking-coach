@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <UseAppHost>false</UseAppHost>
+    <BepInExCore>$(MSBuildThisFileDirectory)../../.lib/bepinex-5.4.23.6/BepInEx/core/</BepInExCore>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Plugin/VikingCoach.csproj" />
+    <ProjectReference Include="../../stubs/UnityEngine/UnityEngine.csproj" />
+    <ProjectReference Include="../../stubs/UnityEngine.CoreModule/UnityEngine.CoreModule.csproj" />
+    <ProjectReference Include="../../stubs/UnityEngine.IMGUIModule/UnityEngine.IMGUIModule.csproj" />
+    <ProjectReference Include="../../stubs/UnityEngine.TextRenderingModule/UnityEngine.TextRenderingModule.csproj" />
+    <ProjectReference Include="../../stubs/assembly_valheim/assembly_valheim.csproj" />
+    <Reference Include="BepInEx"><HintPath>$(BepInExCore)BepInEx.dll</HintPath></Reference>
+    <Reference Include="0Harmony"><HintPath>$(BepInExCore)0Harmony.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

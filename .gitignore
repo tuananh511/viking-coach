@@ -1,0 +1,16 @@
+bin/
+obj/
+.lib/
+.vs/
+.vscode/
+.idea/
+*.user
+__pycache__/
+# Dữ liệu cá nhân khi chơi: không bao giờ commit
+*.jsonl
+*.cfg
+LogOutput.log
+# File của game và bản build
+*.dll
+*.pdb
+*.zip
