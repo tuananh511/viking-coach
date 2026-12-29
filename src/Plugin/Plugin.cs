@@ -14,22 +14,31 @@ namespace VikingCoach
     {
         // Đổi Guid sẽ đổi tên file config và làm người dùng mất cài đặt cũ.
         public const string Guid = "vikingcoach.client";
-        public const string Version = "0.5.0";
+        public const string Version = "0.7.0";
 
-        const float VitalsInterval = 0.1f;
+        const float VitalsInterval = 0.1f, PlanInterval = 10f, NearBed = 20f;
 
         ConfigEntry<bool> _enabled, _logEnabled, _aiEnabled;
         ConfigEntry<KeyboardShortcut> _toggleKey, _editKey, _chatKey;
         ConfigEntry<HudLanguage> _language;
         ConfigEntry<PlayStyle> _style;
-        ConfigEntry<int> _maxTips, _keepSessions;
-        ConfigEntry<float> _interval, _logInterval;
+        ConfigEntry<int> _maxTips, _keepSessions, _team, _rounds;
+        ConfigEntry<float> _interval, _logInterval, _homeRadius;
 
         GameReader _reader;
         Hud _hud;
         ChatWindow _chat;
         AiStore _store;
         Catalog _catalog;
+        List<CraftRecipe> _recipes = new List<CraftRecipe>();
+        WorldState _world;
+        HomeStock _home;
+        GearPlan _plan;
+        List<Conversion> _conversions = new List<Conversion>();
+        MealPlanner _kitchen;
+        MealPlan _meals;
+        string _worldId = "";
+        float _nextPlan, _homeSince = -1;
         SessionLog _log;
         SessionTracker _tracker;
         List<DeathRecord> _deaths = new List<DeathRecord>();
@@ -55,6 +64,11 @@ namespace VikingCoach
             _style = Config.Bind("Coach", "PlayStyle", PlayStyle.Auto, "Food priority when the playstyle profile from the chat does not set one. Auto decides from the equipped weapon and shield.");
             _maxTips = Config.Bind("Coach", "MaxTips", 4, new ConfigDescription("Tips shown at once.", new AcceptableValueRange<int>(1, 8)));
             _interval = Config.Bind("Performance", "RefreshSeconds", 1f, new ConfigDescription("Seconds between full reads of inventory, food and skills.", new AcceptableValueRange<float>(0.25f, 10f)));
+            _homeRadius = Config.Bind("Coach", "HomeRadius", 40f, new ConfigDescription("Chests within this many meters of your bed count as home storage. Only chests you may open are read.", new AcceptableValueRange<float>(5f, 45f)));
+            _team = Config.Bind("Kitchen", "TeamSize", 0, new ConfigDescription("People to cook for. 0 counts the players online.", new AcceptableValueRange<int>(0, 10)));
+            _rounds = Config.Bind("Kitchen", "Meals", 3, new ConfigDescription("Meals to prepare per person.", new AcceptableValueRange<int>(1, 10)));
+            _team.SettingChanged += (s, e) => _nextPlan = 0;
+            _rounds.SettingChanged += (s, e) => _nextPlan = 0;
             _logEnabled = Config.Bind("Log", "Enabled", true, "Write local session logs. Nothing is ever sent over the network.");
             _logInterval = Config.Bind("Log", "SampleSeconds", 10f, new ConfigDescription("Seconds between logged samples.", new AcceptableValueRange<float>(2f, 300f)));
             _keepSessions = Config.Bind("Log", "KeepSessions", 50, "Keep this many newest session files. 0 keeps everything.");
@@ -65,7 +79,7 @@ namespace VikingCoach
             var ui = new Ui(Config, new HudFonts(Path.Combine(Paths.CachePath, "VikingCoach"), Logger));
             _hud = new Hud(Config, ui);
             _store = new AiStore(AiStore.DefaultDir);
-            _chat = new ChatWindow(Config, ui, _store, new Tools(this), id => _catalog?.Find(id)?.Name ?? _reader.Localize("$item_" + id));
+            _chat = new ChatWindow(Config, ui, _store, new Tools(this), new[] { _team, _rounds }, () => _meals?.People ?? 1, id => _catalog?.Find(id)?.Name ?? _reader.Localize("$item_" + id));
             _reader = new GameReader(FindGameType, o => !(o is UnityEngine.Object u) || u != null);
             _reader.Problem += what => Logger.LogWarning("Valheim member not available: " + what + ". Related data will be empty.");
 
@@ -147,6 +161,11 @@ namespace VikingCoach
                 if (_snapshot != null) TryLog(() => _log.Skills(_snapshot, DateTime.UtcNow, Version));
                 _snapshot = null;
                 _catalog = null;
+                _plan = null;
+                _meals = null;
+                _world = null;
+                _nextPlan = now + 3f;
+                _homeSince = -1;
                 return;
             }
             _inWorld = true;
@@ -168,8 +187,10 @@ namespace VikingCoach
                 _snapshot = _reader.ReadAll(player);
                 _gameHudHidden = _reader.HudHidden();
                 _tracker.OnSnapshot(_snapshot);
-                if (_profileVersion != _store.ProfileVersion) { _profileVersion = _store.ProfileVersion; _habitsSince = new Habits(); }
-                _tips = Coach.Evaluate(_snapshot, _deaths, _style.Value, _maxTips.Value, _store.Profile, _habitsSince, _chatKey.Value.ToString());
+                if (_profileVersion != _store.ProfileVersion) { _profileVersion = _store.ProfileVersion; _habitsSince = new Habits(); _nextPlan = Math.Min(_nextPlan, now); }
+                if (first) _nextPlan = Math.Max(_nextPlan, now + 3f);
+                if (now >= _nextPlan) { _nextPlan = now + PlanInterval; UpdatePlan(player, now); }
+                _tips = Coach.Evaluate(_snapshot, _deaths, _style.Value, _maxTips.Value, _store.Profile, _habitsSince, _chatKey.Value.ToString(), _plan != null && _plan.Switching);
                 if (first) TryLog(() => _log.Skills(_snapshot, DateTime.UtcNow, Version));
             }
             else
@@ -189,7 +210,62 @@ namespace VikingCoach
 
             var tips = _tips;
             if (_chat.Unread) tips = new List<Tip>(_tips) { new Tip { Key = "ai.ready", Message = VikingCoach.Core.Text.Get("ai.ready", _chatKey.Value) } };
-            _hud.Panels = PanelBuilder.Build(_snapshot, _tracker.Stats, tips, _store.Profile.Name);
+            _hud.Panels = PanelBuilder.Build(_snapshot, _tracker.Stats, tips, _store.Profile.Name, _plan, DateTime.UtcNow, _meals);
+        }
+
+        /// <summary>Đọc tiến trình, rương nhà rồi tính lại đồ nên chế. Lần đầu đọc toàn bộ công thức nên đợi vài giây sau khi vào thế giới.</summary>
+        void UpdatePlan(object player, float now)
+        {
+            var catalog = LoadCatalog();
+            if (catalog.Count == 0) return;
+            _world = _reader.ReadWorld(player);
+            foreach (var i in catalog.Items) i.Known = _world.Known.Contains(i.Id);
+
+            var id = _reader.WorldId();
+            if (id != _worldId || _home == null) { _worldId = id; _home = _store.LoadHome(id); }
+            var stock = _reader.ReadHome(player, new Bridge(), NearBed, _homeRadius.Value);
+            if (stock == null) _homeSince = -1;
+            else if (_homeSince < 0) { _homeSince = now; _nextPlan = now + 5f; } // rương vừa tải có thể chưa có đồ, đợi lần sau
+            else
+            {
+                _home = new HomeStock { Items = stock, TimeUtc = Json.Time(DateTime.UtcNow) };
+                _store.SaveHome(id, _home);
+            }
+            _world.Home = _home;
+            _plan = Plan(_store.Profile);
+            _meals = Meals(_plan.Style);
+        }
+
+        GearPlan Plan(CoachProfile profile) => GearPlanner.Build(_snapshot, profile, _style.Value, _catalog, _recipes, _world, 3);
+
+        MealPlan Meals(PlayStyle style) => _kitchen.Build(_snapshot, style, _world, _team.Value > 0 ? _team.Value : _reader.PlayersOnline(), _rounds.Value);
+
+        Catalog LoadCatalog()
+        {
+            if (_catalog != null) return _catalog;
+            var player = _reader.LocalPlayer();
+            var catalog = new Catalog(player == null ? new List<CatalogItem>() : _reader.ReadCatalog(player));
+            if (catalog.Count > 0)
+            {
+                _catalog = catalog;
+                _recipes = _reader.ReadRecipes();
+                _conversions = _reader.ReadConversions();
+                _kitchen = new MealPlanner(catalog, _recipes, _conversions);
+                var version = _reader.ReadWorld(player);
+                if (version.KnowledgeOutdated) Logger.LogWarning("Game version " + version.GameVersion + " differs from the version this mod is based on (" + Knowledge.GameVersion + "). Item stats and recipes are read live, but biome order and material sources may be off. See docs/KNOWLEDGE.md to update them.");
+                foreach (var gap in GameData.Check(catalog, _recipes, _conversions)) Logger.LogInfo("Knowledge gap: " + gap);
+                if (version.GameVersion.Length > 0)
+                    TryLog(() => { var file = Path.Combine(_logDir, GameData.FileName(version.GameVersion)); if (!File.Exists(file)) { Directory.CreateDirectory(_logDir); File.WriteAllText(file, GameData.Write(version.GameVersion, catalog, _recipes, _conversions)); } });
+                Logger.LogInfo("Item catalog: " + catalog.Count + " items, " + _recipes.Count + " recipes, " + _conversions.Count + " cooking steps.");
+            }
+            return catalog;
+        }
+
+        sealed class Bridge : IUnity
+        {
+            public IEnumerable<object> All(Type type) => UnityEngine.Object.FindObjectsByType(type, FindObjectsSortMode.None);
+            public object InParent(object component, Type type) { var c = component is Component x ? x.GetComponentInParent(type) : null; return c != null ? c : null; }
+            public object Position(object component) => component is Component c ? (object)c.transform.position : null;
         }
 
         /// <summary>Lỗi đĩa không được ảnh hưởng tới HUD: báo một lần rồi ngừng ghi trong phiên này.</summary>
@@ -217,16 +293,21 @@ namespace VikingCoach
         {
             readonly Plugin _p;
             public Tools(Plugin p) { _p = p; }
-            public string PlayerBrief() => Brief.Player(_p._snapshot ?? new PlayerSnapshot(), _p._tracker?.Stats ?? new SessionStats(), _p._deaths, _p._store.Profile, _p._habits, _p._tips);
+            public string PlayerBrief() => Brief.Player(_p._snapshot ?? new PlayerSnapshot(), _p._tracker?.Stats ?? new SessionStats(), _p._deaths, _p._store.Profile, _p._habits, _p._tips, _p._world, _p._plan, _p._meals);
             public string RecentDeaths(int count) => Brief.Deaths(_p._deaths, count);
 
-            public Catalog Items()
+            public Catalog Items() => _p.LoadCatalog();
+
+            public string PlanGear(string style, List<string> skills)
             {
-                if (_p._catalog != null) return _p._catalog;
-                var player = _p._reader.LocalPlayer();
-                var catalog = new Catalog(player == null ? new List<CatalogItem>() : _p._reader.ReadCatalog(player));
-                if (catalog.Count > 0) { _p._catalog = catalog; _p.Logger.LogInfo("Item catalog: " + catalog.Count + " items."); }
-                return catalog;
+                if (_p._world == null || _p._snapshot == null || _p._catalog == null) return "Recipes are still loading, try again in a few seconds.";
+                var profile = _p._store.Profile.Clone();
+                var o = new Dictionary<string, object>();
+                if (style.Length > 0) o["food_style"] = style;
+                if (skills.Count > 0) o["skills"] = skills.ConvertAll(k => (object)k);
+                profile.Apply(o, _p._catalog, out _, out _);
+                var gear = GearPlanner.Build(_p._snapshot, profile, _p._style.Value, _p._catalog, _p._recipes, _p._world, 5);
+                return GearPlanner.Describe(gear) + "\n" + MealPlanner.Describe(_p.Meals(gear.Style));
             }
 
             public void UpdateCoach(object args, out List<string> changes, out List<string> problems)

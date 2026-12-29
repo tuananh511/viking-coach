@@ -10,7 +10,7 @@ HUD cho Valheim: xem chỉ số, đồ ăn, trang bị, và khung gợi ý chỉ
 
 > Hai GIF trên là **mô phỏng**: giao diện vẽ bằng đúng mã của mod, còn cảnh nền và icon tự vẽ. Trong game, icon là của Valheim. Lời AI là viết sẵn, chỉ số món đồ là số giả. Chưa phải ảnh quay trong game.
 
-**Trạng thái: 0.5.0, thử nghiệm.** Nhắm tới Valheim 1.0.21 trên PC. Đã qua test tự động, đã nạp được trong game, còn nhiều phần chưa thử kỹ. Xem [PROGRESS.md](PROGRESS.md).
+**Trạng thái: 0.7.0, thử nghiệm.** Nhắm tới Valheim 1.0.21 trên PC. Đã qua test tự động, đã nạp được trong game, còn nhiều phần chưa thử kỹ. Xem [PROGRESS.md](PROGRESS.md).
 
 ## Có gì
 
@@ -21,8 +21,31 @@ HUD cho Valheim: xem chỉ số, đồ ăn, trang bị, và khung gợi ý chỉ
 | Gợi ý | Tối đa 4 dòng, việc gấp nằm trên |
 | Trang bị | Icon đồ đang mặc, cấp, độ bền, tổng giáp. Đồ sắp hỏng có viền màu |
 | Phiên chơi | Thời gian, số lần chết, máu đã mất, lần chết cuối |
+| Chế đồ tiếp theo | Tối đa 3 món nên chế hoặc nâng, tính theo tiến trình của nhóm và đồ trong rương nhà |
+| Bếp | Món nên nấu cho bạn và cả nhóm, còn thiếu nguyên liệu gì, cần trồng thêm gì |
 
 Gợi ý dựa trên tình huống hiện tại (máu thấp, trúng độc, lạnh cóng, sắp hỏng đồ, quá nặng), đồ trong túi (nên ăn món nào, giáp nào tốt hơn, vũ khí nào hợp skill) và lịch sử chết (quái nào ở vùng này hay giết bạn, có hay chết khi đói không).
+
+### Gợi ý chế đồ
+
+Bảng này so mọi công thức trong game với đồ bạn đang mặc, rồi nói luôn còn thiếu gì: "Giáp sắt: đủ đồ. Làm ở Lò rèn cấp 2", "Áo phép: còn thiếu 6 Linen Thread". Nó biết nhóm đã hạ boss nào nên không gợi ý đồ ngoài tầm.
+
+- **Rương nhà:** nhận giường ở nhà rồi đứng gần đó vài giây. Mod nhớ số đồ khi bạn đi xa. Chỉ đọc rương bạn được phép mở, không động vào đồ.
+- **Đổi lối chơi:** nhấn **F9**, bấm **Khung gợi ý** rồi chọn Đỡ đòn, Cân bằng, Né hoặc Phép. Không cần AI.
+
+### Bếp cho cả nhóm
+
+Dành cho người thích trồng trọt, nấu nướng: "Xúc xích x9 (55 máu): đủ nguyên liệu", "Trồng thêm: 15 Củ cải".
+
+- Chọn món theo tiến trình hiện tại của server. Mỗi người có đủ món máu và món thể lực; lối phép có thêm món eitr; nhóm từ 2 người có thêm một mâm tiệc.
+- Đếm ngược về nguyên liệu gốc (bánh mì tính thành lúa mạch) và trừ đồ đang có trong túi, trong rương nhà.
+- Số người lấy theo số người đang online, mỗi người 3 bữa. Đổi trong **F9**, **Khung gợi ý**. Ở đó có thêm lối chơi **Nông dân**.
+
+Cả hai bảng không gọi AI lần nào. Chỉ số và công thức đọc thẳng từ game nên game chỉnh số thì gợi ý tự theo. Thứ tự vùng và nơi có vật liệu là bảng viết tay.
+
+**Dữ liệu gốc: Valheim 1.0.21.** Chơi bản khác thì mod vẫn chạy và báo trên bảng. Nếu bạn dùng bộ khung này cho phiên bản khác, hãy cập nhật lại bảng: mod tự xuất dữ liệu của bản game bạn đang chơi và có lệnh soi chỗ còn thiếu, xem [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md#cập-nhật-cho-phiên-bản-khác).
+
+Cách tính và nguồn: [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md).
 
 ## Chỉnh khung gợi ý theo lối chơi của bạn (tùy chọn)
 
@@ -100,8 +123,9 @@ Mở `dashboard/index.html` bằng trình duyệt rồi thả các file trong `B
 ## Quyền riêng tư
 
 - HUD, gợi ý và nhật ký chạy hoàn toàn trên máy bạn. Chỉ chat AI dùng mạng, và chỉ khi bạn bấm gửi.
-- Chat gửi cho bên AI bạn chọn: lời bạn gõ, chỉ số, trang bị, túi đồ, skill, thói quen chơi, lịch sử chết, khung gợi ý hiện tại. Đừng gõ thông tin cá nhân vào chat.
+- Chat gửi cho bên AI bạn chọn: lời bạn gõ, chỉ số, trang bị, túi đồ, skill, thói quen chơi, lịch sử chết, khung gợi ý hiện tại, boss nhóm đã hạ, vật liệu trong rương nhà, món nên nấu, số người online (chỉ con số). Đừng gõ thông tin cá nhân vào chat.
 - API key nằm ở thư mục người dùng (`%LOCALAPPDATA%\VikingCoach` trên Windows), dạng chữ thường, tách khỏi thư mục config để không lọt ra khi bạn chia sẻ profile mod.
+- Số đồ trong rương nhà lưu cùng thư mục đó, không kèm tên server hay vị trí. Mod chỉ đọc rương bạn được phép mở.
 - Nhật ký **không** ghi tên nhân vật, tên người chơi khác, tên hay địa chỉ server, tọa độ, Steam ID.
 - Nhật ký có ghi giờ chơi. Hãy cân nhắc trước khi đăng file `.jsonl` công khai. `.gitignore` đã chặn loại file này.
 
@@ -127,6 +151,7 @@ Bắt đầu từ [AGENTS.md](AGENTS.md): dùng được cho cả người mới
 | [docs/INSTALL.md](docs/INSTALL.md) | Cài BepInEx và mod từng bước, xử lý khi không chạy |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Mã chia thế nào và vì sao |
 | [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md) | Bên AI nào làm gì với dữ liệu, agent hoạt động ra sao |
+| [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md) | Gợi ý chế đồ tính thế nào, kiến thức lấy từ đâu |
 | [docs/VALHEIM_API.md](docs/VALHEIM_API.md) | Mod dựa vào phần nào của game, độ chắc chắn từng phần |
 | [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md) | Định dạng nhật ký |
 | [docs/TESTING_INGAME.md](docs/TESTING_INGAME.md) | Các bước thử trong game |

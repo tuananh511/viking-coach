@@ -7,6 +7,14 @@ using VikingCoach.Core.Ai;
 
 namespace VikingCoach.Core
 {
+    /// <summary>Vài phép của Unity mà Core không tự làm được. Plugin cung cấp.</summary>
+    public interface IUnity
+    {
+        IEnumerable<object> All(Type type);
+        object InParent(object component, Type type);
+        object Position(object component);
+    }
+
     /// <summary>
     /// Nơi DUY NHẤT biết tên class/field của Valheim. Đọc bằng reflection nên:
     /// build không cần file game, và khi game đổi API thì chỉ phần dữ liệu liên quan bị trống.
@@ -232,6 +240,131 @@ namespace VikingCoach.Core
                 result.Add(item);
             }
             return result;
+        }
+
+        // ---------- công thức, tiến trình, rương nhà ----------
+
+        /// <summary>Đọc ObjectDB.m_recipes. Bỏ vật liệu "idol" vì chỉ bàn nâng cấp đặc biệt mới thu, nhưng giữ lại bậc của nó.</summary>
+        public List<CraftRecipe> ReadRecipes()
+        {
+            var result = new List<CraftRecipe>();
+            foreach (var raw in Each(Get(Static("ObjectDB", "instance"), "m_recipes")))
+            {
+                if (!_alive(raw) || !B(Get(raw, "m_enabled"))) continue;
+                var r = new CraftRecipe { ItemId = Drop(Get(raw, "m_item")), StationLevel = Math.Max(1, (int)F(Get(raw, "m_minStationLevel"))), Amount = Math.Max(1, (int)F(Get(raw, "m_amount"))) };
+                // Công thức chỉ cần một trong nhiều loại nguyên liệu (cá, trứng...) không phải đồ mặc.
+                if (r.ItemId.Length == 0 || B(Get(raw, "m_requireOnlyOneIngredient"))) continue;
+                var station = Get(raw, "m_craftingStation");
+                if (station != null && _alive(station)) { r.Station = S(Get(station, "m_name")); r.StationName = Localize(r.Station); }
+                foreach (var need in Each(Get(raw, "m_resources")))
+                {
+                    var id = Drop(Get(need, "m_resItem"));
+                    var idol = System.Text.RegularExpressions.Regex.Match(id, @"upgrader_tier(\d)");
+                    if (idol.Success) { r.IdolTier = idol.Groups[1].Value[0] - '0'; continue; }
+                    if (id.Length == 0 || B(Get(need, "m_upgraderResource"))) continue;
+                    r.Needs.Add(new Need { Id = id, Name = Localize(id), Amount = (int)F(Get(need, "m_amount")), PerLevel = (int)F(Get(need, "m_amountPerLevel")) });
+                }
+                result.Add(r);
+            }
+            return result;
+        }
+
+        /// <summary>Nướng, xay, ủ: đọc từ các prefab bếp, lò nướng, cối xay, thùng ủ.</summary>
+        public List<Conversion> ReadConversions()
+        {
+            var result = new List<Conversion>();
+            var kinds = new[] { "CookingStation", "Smelter", "Fermenter" }.Select(_type).Where(t => t != null).ToList();
+            if (kinds.Count < 3) Report("CookingStation, Smelter or Fermenter");
+            MethodInfo getComponent = null;
+            foreach (var prefab in Each(Get(Static("ZNetScene", "instance"), "m_prefabs")))
+            {
+                if (!_alive(prefab)) continue;
+                if (getComponent == null) getComponent = prefab.GetType().GetMethod("GetComponent", new[] { typeof(Type) });
+                if (getComponent == null) { Report("GameObject.GetComponent(Type)"); break; }
+                foreach (var kind in kinds)
+                {
+                    var station = getComponent.Invoke(prefab, new object[] { kind });
+                    if (!Alive(station)) continue;
+                    foreach (var c in Each(Get(station, "m_conversion")))
+                    {
+                        string from = Drop(Get(c, "m_from")), to = Drop(Get(c, "m_to"));
+                        if (from.Length > 0 && to.Length > 0 && !result.Any(x => x.To == to))
+                            result.Add(new Conversion { From = from, To = to, FromName = Localize(from), ToName = Localize(to), StationName = Localize(S(Get(station, "m_name"))), Produced = kind.Name == "Fermenter" ? Math.Max(1, (int)F(Get(c, "m_producedItems"))) : 1 });
+                    }
+                }
+            }
+            return result;
+        }
+
+        string Drop(object drop) => Alive(drop) ? S(Get(Get(Get(drop, "m_itemData"), "m_shared"), "m_name")) : "";
+
+        /// <summary>Chỉ đếm số người đang trên server, không đọc tên hay bất cứ thứ gì khác của họ. 1 nếu không biết.</summary>
+        public int PlayersOnline() => Math.Max(1, Each(Get(Static("ZNet", "instance"), "GetPlayerList")).Count());
+
+        public WorldState ReadWorld(object player)
+        {
+            var w = new WorldState { Known = new HashSet<string>(Each(Get(player, "m_knownRecipes")).Concat(Each(Get(player, "m_knownMaterial"))).Select(S)) };
+            w.Keys.AddRange(Each(Get(Static("ZoneSystem", "instance"), "GetGlobalKeys")).Select(S));
+            var version = Static("Version", "CurrentVersion");
+            if (version != null) w.GameVersion = (int)F(Get(version, "m_major")) + "." + (int)F(Get(version, "m_minor")) + "." + (int)F(Get(version, "m_patch"));
+            if (Get(player, "m_knownStations") is IDictionary stations)
+                foreach (DictionaryEntry kv in stations) w.Stations[S(kv.Key)] = (int)F(kv.Value);
+            return w;
+        }
+
+        /// <summary>Mã nhận ra thế giới, để kho nhà của server này không lẫn sang server khác. Rỗng nếu không đọc được.</summary>
+        public string WorldId() { var id = S(Get(Static("ZNet", "instance"), "GetWorldUID")); return id == "0" ? "" : id; }
+
+        /// <summary>
+        /// Đếm đồ trong các rương quanh giường của người chơi. null nếu đang không đứng gần giường, lúc đó game có thể chưa tải đủ rương.
+        /// Chỉ tính rương do người chơi dựng mà nhân vật này mở được: rương riêng của người khác và rương trong ward không có quyền đều bị bỏ.
+        /// </summary>
+        public Dictionary<string, int> ReadHome(object player, IUnity unity, float near, float radius)
+        {
+            var profile = Get(Static("Game", "instance"), "GetPlayerProfile");
+            if (!B(Get(profile, "HaveCustomSpawnPoint"))) return null;
+            var bed = Get(profile, "GetCustomSpawnPoint");
+            float Away(object position)
+            {
+                if (position == null || bed == null) return float.MaxValue;
+                float x = F(Get(position, "x")) - F(Get(bed, "x")), y = F(Get(position, "y")) - F(Get(bed, "y")), z = F(Get(position, "z")) - F(Get(bed, "z"));
+                return (float)Math.Sqrt(x * x + y * y + z * z);
+            }
+            if (Away(unity.Position(player)) > near) return null;
+            Type container = _type("Container"), piece = _type("Piece"), ship = _type("Ship"), ward = _type("PrivateArea");
+            if (container == null || piece == null || ward == null) { Report("Container, Piece or PrivateArea"); return null; }
+            var id = Get(player, "GetPlayerID");
+            var total = new Dictionary<string, int>();
+            foreach (var chest in unity.All(container))
+            {
+                var at = unity.Position(chest);
+                if (Away(at) > radius || Alive(Get(chest, "m_wagon")) || (ship != null && unity.InParent(chest, ship) != null)) continue;
+                var built = unity.InParent(chest, piece);
+                if (built == null || !B(Get(built, "IsPlacedByPlayer")) || !Allowed(container, chest, id)) continue;
+                if (B(Get(chest, "m_checkGuardStone")) && !Allowed(ward, null, at)) continue;
+                foreach (var item in Each(Get(Get(chest, "GetInventory"), "GetAllItems")))
+                {
+                    var name = S(Get(Get(item, "m_shared"), "m_name"));
+                    if (name.Length > 0) total[name] = (total.TryGetValue(name, out var n) ? n : 0) + Math.Max(1, (int)F(Get(item, "m_stack")));
+                }
+            }
+            return total;
+        }
+
+        bool Alive(object o) => o != null && _alive(o);
+
+        /// <summary>
+        /// Gọi CheckAccess: tham số đầu là điều cần hỏi, mọi bool còn lại là false. Quan trọng với ward, vì flash = true sẽ làm ward nháy sáng.
+        /// Không gọi được thì coi như KHÔNG có quyền.
+        /// </summary>
+        bool Allowed(Type type, object target, object ask)
+        {
+            var m = type.GetMethods(All).Where(x => x.Name == "CheckAccess" && x.ReturnType == typeof(bool) && x.IsStatic == (target == null))
+                .FirstOrDefault(x => x.GetParameters().Length > 0 && x.GetParameters()[0].ParameterType.IsInstanceOfType(ask));
+            if (m == null) { Report(type.Name + ".CheckAccess"); return false; }
+            var args = m.GetParameters().Select((a, i) => i == 0 ? ask : a.ParameterType == typeof(bool) ? false : a.HasDefaultValue ? a.DefaultValue : a.ParameterType.IsValueType ? Activator.CreateInstance(a.ParameterType) : null).ToArray();
+            try { return (bool)m.Invoke(target, args); }
+            catch (Exception e) { Report(type.Name + ".CheckAccess (" + (e.InnerException ?? e).GetType().Name + ")"); return false; }
         }
 
         /// <summary>Tên và mô tả hiệu ứng, một dòng ngắn, bỏ thẻ màu.</summary>

@@ -10,6 +10,8 @@ namespace UnityEngine
     public class Object
     {
         public string name { get; set; } = "";
+        public static readonly System.Collections.Generic.List<Object> FakeAll = new System.Collections.Generic.List<Object>();
+        public static Object[] FindObjectsByType(Type type, FindObjectsSortMode sortMode) => FakeAll.FindAll(o => type.IsInstanceOfType(o)).ToArray();
         public static bool operator ==(Object a, Object b) => ReferenceEquals(a, b);
         public static bool operator !=(Object a, Object b) => !ReferenceEquals(a, b);
         public override bool Equals(object o) => ReferenceEquals(this, o);
@@ -17,7 +19,14 @@ namespace UnityEngine
     }
     public class GameObject : Object { public Component FakeComponent; public Component GetComponent(Type type) => type.IsInstanceOfType(FakeComponent) ? FakeComponent : null; }
     public class Application { public static string FakeOpened; public static void OpenURL(string url) => FakeOpened = url; }
-    public class Component : Object { }
+    public enum FindObjectsSortMode { None, InstanceID }
+    public class Transform : Component { public Vector3 position { get; set; } }
+    public class Component : Object
+    {
+        Transform _transform; public Component FakeParent;
+        public Transform transform => this as Transform ?? (_transform = _transform ?? new Transform());
+        public Component GetComponentInParent(Type type) => type.IsInstanceOfType(this) ? this : type.IsInstanceOfType(FakeParent) ? FakeParent : null;
+    }
     public class Behaviour : Component { }
     public class MonoBehaviour : Behaviour { }
     public class Texture : Object { public virtual int width { get; set; } = 1; public virtual int height { get; set; } = 1; }

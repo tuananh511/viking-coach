@@ -12,7 +12,8 @@ namespace VikingCoach
     /// </summary>
     public sealed class AiClient
     {
-        public sealed class Result { public int Status; public string Body = ""; public bool Ok => Status == 200; }
+        public sealed class Result { public int Status; public string Body = ""; /// <summary>Số giây máy chủ bảo chờ; 0 nếu không nói.</summary>
+            public float RetryAfter; public bool Ok => Status == 200; }
 
         sealed class Job { public volatile Result Result; public volatile bool Cancelled; }
         Job _job;
@@ -82,7 +83,7 @@ namespace VikingCoach
                 var chunk = new byte[16384];
                 int n;
                 while (buffer.Length < limit && (n = stream.Read(chunk, 0, chunk.Length)) > 0) buffer.Write(chunk, 0, n);
-                return new Result { Status = (int)res.StatusCode, Body = Encoding.UTF8.GetString(buffer.ToArray()) };
+                return new Result { Status = (int)res.StatusCode, Body = Encoding.UTF8.GetString(buffer.ToArray()), RetryAfter = float.TryParse(res.Headers["Retry-After"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wait) ? wait : 0 };
             }
         }
     }

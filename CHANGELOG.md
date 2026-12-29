@@ -2,6 +2,28 @@
 
 Phiên bản theo [SemVer](https://semver.org/lang/vi/).
 
+## 0.7.0 - 2026-12-29
+
+Chưa chạy thử trong game.
+
+- Bảng mới **Bếp**: món nên nấu cho bản thân và cả nhóm theo tiến trình hiện tại, thiếu gì, kiếm ở đâu, cần trồng thêm bao nhiêu. Không gọi AI.
+- Lối chơi **Nông dân**, nút chỉnh số người và số bữa trong màn Khung gợi ý.
+- Dữ liệu gốc của mod là Valheim 1.0.21. Phiên bản khác thì mod báo và nhắc cập nhật.
+- Mod xuất dữ liệu của bản game đang chạy ra `gamedata-<phiên bản>.json`, kèm lệnh soi bảng viết tay.
+
+## 0.6.0 - 2026-12-29
+
+Chưa chạy thử trong game.
+
+- Bảng mới **Chế đồ tiếp theo**: món nên chế hoặc nâng, còn thiếu gì, làm ở bàn nào. Tính trên máy từ công thức của game, tiến trình boss của thế giới và đồ trong rương quanh giường.
+- Báo khi vùng nhóm đang nhắm tới cần loại kháng bạn chưa có.
+- Chọn nhanh lối chơi trong màn Khung gợi ý, không cần AI.
+- Đang chuyển lối chơi mà chưa có vũ khí mới thì không còn báo "chơi lệch". Đổi lối chơi thì AI được nhắc dọn nhắc nhở và đồ nhắm tới cũ.
+- AI có công cụ `plan_gear`, chỉ chọn trong danh sách đã tính sẵn. Dữ liệu gửi đi có thêm boss đã hạ và vật liệu trong rương nhà, nên mod hỏi lại sự đồng ý.
+- Game khác phiên bản đã kiểm tra thì bảng chế đồ và log báo rõ phần nào có thể sai.
+- Chạm giới hạn lượt gọi theo phút thì chat tự chờ rồi gửi tiếp, không mất câu hỏi.
+- OpenRouter: công tắc "Chỉ dùng nơi không lưu log" (`zdr`). Model từng bị chặn vì điều khoản dữ liệu thì ẩn khỏi danh sách tới hết tháng.
+
 ## 0.5.0 - 2026-12-28
 
 - Báo lỗi AI nói ngắn gọn lý do và việc cần làm, kèm nút bấm ngay tại chỗ: Nhập lại key, Chọn model khác, Thử lại, Đổi AI.

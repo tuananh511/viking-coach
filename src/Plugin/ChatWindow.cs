@@ -21,9 +21,12 @@ namespace VikingCoach
         readonly Ui _ui;
         readonly AiStore _store;
         readonly Func<string, string> _itemName;
+        readonly ConfigEntry<int>[] _kitchen;
+        readonly Func<int> _people;
         readonly AiClient _client = new AiClient();
         readonly ConfigEntry<string> _provider, _model, _customUrl;
         readonly ConfigEntry<float> _x, _y;
+        readonly ConfigEntry<bool> _noRetention;
         readonly List<KeyValuePair<Rect, Action>> _clicks = new List<KeyValuePair<Rect, Action>>();
         readonly Dictionary<string, float> _heights = new Dictionary<string, float>();
 
@@ -34,6 +37,9 @@ namespace VikingCoach
         float _scroll, _maxScroll, _heightsKey;
         int _seen, _lines, _modelFirst, _modelPage = 8, _trackSpan;
         bool _dragTrack;
+        const float MaxWait = 65;
+        float _resumeAt;
+        int _waits;
         Rect _track;
         Vector2 _grab;
 
@@ -42,15 +48,18 @@ namespace VikingCoach
         /// <summary>Có câu trả lời chưa đọc trong lúc cửa sổ đóng.</summary>
         public bool Unread => !Open && Agent.Answers > _seen;
 
-        public ChatWindow(ConfigFile config, Ui ui, AiStore store, IAgentTools tools, Func<string, string> itemName)
+        public ChatWindow(ConfigFile config, Ui ui, AiStore store, IAgentTools tools, ConfigEntry<int>[] kitchen, Func<int> people, Func<string, string> itemName)
         {
             _itemName = itemName;
+            _kitchen = kitchen;
+            _people = people;
             _ui = ui;
             _store = store;
             Agent = new Agent(tools);
             _provider = config.Bind("AI", "Provider", "groq", "groq, openrouter, gemini, nvidia, ollama or custom. Easier to change inside the chat window.");
             _model = config.Bind("AI", "Model", "", "Model id. Empty uses the default of the provider.");
             _customUrl = config.Bind("AI", "CustomUrl", "", "Base URL of an OpenAI-compatible API for Provider = custom, e.g. https://example.com/v1. Must be https unless it is on this PC.");
+            _noRetention = config.Bind("AI", "NoRetention", false, "OpenRouter only: use only hosts with a zero data retention policy. Fewer free models will be available.");
             var range = new AcceptableValueRange<float>(0f, 1f);
             _x = config.Bind("AI", "WindowX", 0.5f, new ConfigDescription("0 = left edge, 1 = right edge.", range));
             _y = config.Bind("AI", "WindowY", 0.45f, new ConfigDescription("0 = top edge, 1 = bottom edge.", range));
@@ -79,6 +88,7 @@ namespace VikingCoach
         /// <summary>Gọi mỗi khung hình, kể cả khi đóng, để câu trả lời vẫn về trong lúc người chơi chơi tiếp.</summary>
         public void Tick()
         {
+            if (_resumeAt > 0 && Time.unscaledTime >= _resumeAt) { _resumeAt = 0; if (Agent.Busy) { Agent.Resume(); Post(); } }
             var r = _client.Poll();
             if (r == null) return;
             if (_loadingModels)
@@ -86,17 +96,28 @@ namespace VikingCoach
                 _loadingModels = false;
                 List<string> found = null;
                 if (r.Ok) try { found = Current.ParseModels(r.Body); } catch (FormatException) { }
+                if (found != null && Current.Id == "openrouter") found.RemoveAll(m => _store.IsBlocked(m, _noRetention.Value));
                 if (found != null && found.Count > 0) { ShowModels(found, Core.Text.Get(Current.Id == "custom" ? "ai.models.custom" : "ai.models.pick")); return; }
                 // Lỗi thì vẫn cho chọn trong các model đã biết, kèm đúng lý do máy chủ đưa ra.
                 var why = r.Ok ? Core.Text.Get("ai.err.format") : ListError(r);
                 ShowModels(Current.Sort(Current.Free), why);
                 return;
             }
+            if (!r.Ok && Current.Id == "openrouter" && Model != Current.Model && Agent.Explain(r.Status, r.Body).key == "ai.err.policy") _store.Block(Model, _noRetention.Value);
+            if (r.Ok) _waits = 0;
+            // Giới hạn theo phút thì chờ rồi gửi tiếp, giữ lại những gì đã tra. Hết lượt theo ngày thì máy chủ bảo chờ rất lâu, nên báo luôn.
+            if (r.Status == 429 && Agent.Busy && r.RetryAfter <= MaxWait && _waits < (r.RetryAfter > 0 ? 2 : 1))
+            {
+                _waits++;
+                _resumeAt = Time.unscaledTime + (r.RetryAfter > 0 ? r.RetryAfter + 1 : 15);
+                Agent.Wait();
+                return;
+            }
             if (r.Ok ? Agent.OnReply(r.Body) : Agent.OnError(r.Status, r.Body)) Post();
             else if (Open) _seen = Agent.Answers;
         }
 
-        void Post() => Call("/chat/completions", _store.Key(Current), Agent.NextRequest(Model, Current.Id == "openrouter"));
+        void Post() => Call("/chat/completions", _store.Key(Current), Agent.NextRequest(Model, Current.Id == "openrouter", _noRetention.Value));
 
         void Call(string path, string key, string body)
         {
@@ -110,13 +131,14 @@ namespace VikingCoach
             text = text.Trim();
             if (text.Length == 0 || Agent.Busy || _client.Busy) return;
             if (!Ready) { ShowSetup(); return; }
+            _waits = 0;
             Agent.Ask(text);
             _draft = "";
             Post();
             Focus(InputName);
         }
 
-        void Stop() { _client.Cancel(); Agent.Cancel(); }
+        void Stop() { _resumeAt = 0; _client.Cancel(); Agent.Cancel(); }
 
         static string ListError(AiClient.Result r)
         {
@@ -126,7 +148,7 @@ namespace VikingCoach
 
         void Fix(string what)
         {
-            if (what == "retry") { if (!_client.Busy && Agent.Retry()) Post(); return; }
+            if (what == "retry") { _waits = 0; if (!_client.Busy && Agent.Retry()) Post(); return; }
             ShowSetup();
             if (what == "key") Focus(KeyName);
             if (what == "model") LoadModels();
@@ -145,6 +167,8 @@ namespace VikingCoach
             _loadingModels = true;
             _notice = Core.Text.Get("ai.models.loading");
             var url = Current.ModelsUrl.Length > 0 ? Current.ModelsUrl : Url + "/models";
+            // Danh sách này công khai; gửi key thường vào có thể bị từ chối vì họ đòi key quản lý.
+            if (Current.Id == "openrouter" && _noRetention.Value) { url = "https://openrouter.ai/api/v1/endpoints/zdr"; key = ""; }
             Provider.Resolve(ref url, ref key);
             _client.Send(url, key, null, Current.ModelsKeyHeader);
         }
@@ -380,6 +404,12 @@ namespace VikingCoach
                 if (Current.PolicyUrl.Length > 0) right = Button(Core.Text.Get("ai.btn.policy"), right, y, () => Application.OpenURL(Current.PolicyUrl));
                 if (Current.KeyUrl.Length > 0) Button(Core.Text.Get("ai.btn.getkey"), right, y, () => Application.OpenURL(Current.KeyUrl));
                 y += Px(28 * u);
+                if (Current.Id == "openrouter")
+                {
+                    var text = Core.Text.Get(_noRetention.Value ? "ai.zdr.on" : "ai.zdr.off");
+                    Button(text, x + Px(_ui.Small.CalcSize(new GUIContent(text)).x + 16 * u), y, () => _noRetention.Value = !_noRetention.Value);
+                    y += Px(28 * u);
+                }
                 var note = _notice.Length > 0 ? _notice : Current.MayCost(_modelDraft.Trim()) ? Core.Text.Get("ai.models.paid") : Current.PolicyUrl.Length > 0 && Current.Training != Training.Local ? Core.Text.Get("ai.checked", Current.Checked) : "";
                 Paragraph(note, x, y, w, _ui.SmallWrap, _notice.Length > 0 || Current.MayCost(_modelDraft.Trim()) ? Warn : Dim);
             }
@@ -474,7 +504,18 @@ namespace VikingCoach
         void DrawProfile(float x, float y, float w, float bottom, float u)
         {
             var p = _store.Profile;
-            y += Px(4 * u);
+            y = Paragraph(Core.Text.Get("prof.pick"), x, y, w, _ui.SmallWrap, Dim) + Px(4 * u);
+            var pickX = Button(Core.Text.Get("pick.Farmer"), x + w, y, () => _store.Replace(_store.Profile.AsFarmer()));
+            foreach (var style in new[] { PlayStyle.Mage, PlayStyle.Stamina, PlayStyle.Balanced, PlayStyle.Tank, PlayStyle.Auto })
+            {
+                var target = style;
+                pickX = Button(Core.Text.Get("pick." + style), pickX, y, () => _store.Replace(_store.Profile.WithStyle(target)));
+            }
+            y += Px(30 * u);
+            ConfigEntry<int> team = _kitchen[0], meals = _kitchen[1];
+            pickX = Button(Core.Text.Get("prof.meals", meals.Value), x + w, y, () => meals.Value = meals.Value % 10 + 1);
+            Button(Core.Text.Get("prof.team", team.Value == 0 ? Core.Text.Get("prof.team.auto", _people()) : Core.Text.Get("prof.team.n", team.Value)), pickX, y, () => team.Value = (team.Value + 1) % 11);
+            y += Px(36 * u);
             if (p.IsEmpty) { Paragraph(Core.Text.Get("prof.empty"), x, y, w, _ui.Wrap, Ink); return; }
             void Line(string text) => y = Paragraph(text, x, y, w, _ui.Wrap, Ink) + Px(6 * u);
             if (p.Name.Length > 0) { Label(new Rect(x, y, w, Px(26 * u)), p.Name, _ui.Title, Ink); y += Px(30 * u); }
@@ -489,7 +530,7 @@ namespace VikingCoach
             {
                 var text = Core.Text.Get("prof.reminder", rem.Message, rem.When());
                 var h = Height(text, w - Px(24 * u), _ui.SmallWrap) + Px(12 * u);
-                if (y + h > bottom - Px((InputH + 34) * u)) break;
+                if (y + h > bottom - Px((InputH + 46) * u)) break;
                 var row = new Rect(x, y, w, h);
                 Box(row, row.Contains(Mouse) ? Fade(Bad, 0.18f) : new Color(1, 1, 1, 0.06f), 6 * u);
                 Label(new Rect(x + Px(12 * u), y + Px(6 * u), w - Px(24 * u), h), text, _ui.SmallWrap, Ink);
@@ -497,7 +538,7 @@ namespace VikingCoach
                 _clicks.Add(new KeyValuePair<Rect, Action>(row, () => { var next = _store.Profile.Clone(); next.Reminders.RemoveAll(q => q.Message == target.Message); _store.Replace(next); }));
                 y += h + Px(6 * u);
             }
-            Paragraph(Core.Text.Get("prof.note"), x, bottom - Px((InputH + 28) * u), w, _ui.SmallWrap, Dim);
+            Paragraph(Core.Text.Get("prof.note"), x, bottom - Px((InputH + 40) * u), w, _ui.SmallWrap, Dim);
             Button(new Rect(x, bottom - Px(InputH * u), w, Px(InputH * u)), Core.Text.Get("ai.btn.reset"), () => _store.Replace(new CoachProfile()), false);
         }
 

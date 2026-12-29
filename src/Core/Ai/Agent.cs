@@ -21,6 +21,8 @@ namespace VikingCoach.Core.Ai
         string PlayerBrief();
         string RecentDeaths(int count);
         Catalog Items();
+        /// <summary>Kết quả của GearPlanner, thử với lối chơi khác nếu có truyền.</summary>
+        string PlanGear(string style, List<string> skills);
         /// <summary>Sửa khung gợi ý. changes là lời cho người chơi, problems là lời cho AI sửa lại.</summary>
         void UpdateCoach(object args, out List<string> changes, out List<string> problems);
     }
@@ -59,12 +61,15 @@ namespace VikingCoach.Core.Ai
 
         public void Clear() { if (Busy) return; Lines.Clear(); _turn.Clear(); }
         public void Cancel() { Busy = false; }
+        /// <summary>Đang chờ hết giới hạn lượt gọi. Câu hỏi và kết quả đã tra vẫn giữ nguyên.</summary>
+        public void Wait() { Status = "ai.waiting"; }
+        public void Resume() { Status = "ai.thinking"; }
         /// <summary>Đổi model thì thử lại công cụ từ đầu.</summary>
         public void ResetCapabilities() { _noTools = false; }
 
         static Dictionary<string, object> Message(string role, string content) => new Dictionary<string, object> { ["role"] = role, ["content"] = content };
 
-        public string NextRequest(string model, bool denyDataCollection)
+        public string NextRequest(string model, bool denyDataCollection, bool noRetention = false)
         {
             var messages = new List<object> { Message("system", SystemPrompt()) };
             // Lịch sử chỉ giữ lời thoại; kết quả tra cứu của lượt cũ bỏ đi để tiết kiệm hạn mức miễn phí.
@@ -78,7 +83,12 @@ namespace VikingCoach.Core.Ai
                 // Vòng cuối buộc phải trả lời, tránh tra cứu mãi.
                 body["tool_choice"] = _round >= MaxRounds - 1 ? "none" : "auto";
             }
-            if (denyDataCollection) body["provider"] = new Dictionary<string, object> { ["data_collection"] = "deny" };
+            if (denyDataCollection)
+            {
+                var route = new Dictionary<string, object> { ["data_collection"] = "deny" };
+                if (noRetention) route["zdr"] = true;
+                body["provider"] = route;
+            }
             return MiniJson.Write(body);
         }
 
@@ -201,7 +211,7 @@ namespace VikingCoach.Core.Ai
         {
             _tools.UpdateCoach(args, out var changes, out var problems);
             if (changes.Count > 0) Lines.Add(new ChatLine { IsChange = true, Message = string.Join("\n", changes) });
-            return (changes.Count > 0 ? "Applied: " + string.Join("; ", changes) : "Nothing changed.") + (problems.Count > 0 ? " Rejected: " + string.Join("; ", problems) : "");
+            return (changes.Count > 0 ? "Applied: " + string.Join("; ", changes) : "Nothing changed.") + (problems.Count > 0 ? " Check: " + string.Join("; ", problems) : "");
         }
 
         string Run(string name, string arguments)
@@ -220,6 +230,9 @@ namespace VikingCoach.Core.Ai
                 case "get_recent_deaths":
                     Status = "ai.tool.deaths";
                     return _tools.RecentDeaths(MiniJson.Get(a, "count") is double n ? Math.Max(1, Math.Min(15, (int)n)) : 8);
+                case "plan_gear":
+                    Status = "ai.tool.plan";
+                    return _tools.PlanGear(MiniJson.Str(a, "food_style"), MiniJson.Strings(a, "skills"));
                 case "update_coach":
                     Status = "ai.tool.update";
                     return Update(a);
@@ -238,6 +251,9 @@ How to work:
 - Compare three things: what they say they want, how they actually play (habits, deaths), and what the panel shows now. Point out a mismatch if it matters.
 - If their wish is unclear, ask ONE short question. Do not interview them. As soon as you know enough, update, then say in a sentence or two what will be different. The game shows them the exact list of changes, so do not repeat it.
 - Their playstyle wins, even an unusual one. Make it work instead of steering to a standard build.
+- For what to craft, upgrade or cook, call plan_gear with the playstyle and choose only from its rows. It already counted materials, station levels and the progress of the group; do not redo that math. If it says the style is not possible yet, say from which biome it opens and set the panel for the way there.
+- Each reply of yours costs one of the few free requests the player has. Call all the tools you need in one go, and do not look up what is already below.
+- When the playstyle changes, resend reminders and items so nothing from the old one stays.
 - When gear is involved, name what it costs: speed, stamina, eitr regen, health, resistances. For mages armor alone is the wrong measure; eitr comes from food and eitr regen from robes.
 - If deaths point to a habit (missing foods, wrong resistance, low health pool), turn it into a reminder.
 - Reminders must be specific to this player and to a situation, at most a few, written as a short instruction in their language. Do not duplicate built-in hints: low health, freezing, poisoned, empty food slots, worn gear, heavy bag, missing Rested, Swamp poison resistance.
@@ -253,7 +269,7 @@ Facts:
 
 Style: plain text without Markdown, the player is mid-game. At most about 100 words. Item display names, not ids." + (_noTools ? @"
 To change the panel, end your answer with one line: COACH_UPDATE {json}. Fields: " + UpdateFields : "") + "\n\nPLAYER STATE NOW\n" + _tools.PlayerBrief();
-            if (_noTools) p += "\n\nRECENT DEATHS\n" + _tools.RecentDeaths(5) + "\n\nDISCOVERED ARMOR\n" + _tools.Items().Search("armor", "", true) + "\n\nDISCOVERED WEAPONS\n" + _tools.Items().Search("weapon", "", true) + "\n\nDISCOVERED FOOD\n" + _tools.Items().Search("food", "", true);
+            if (_noTools) p += "\n\nRECENT DEATHS\n" + _tools.RecentDeaths(5) + "\n\nBEST NEXT GEAR\n" + _tools.PlanGear("", new List<string>()) + "\n\nDISCOVERED ARMOR\n" + _tools.Items().Search("armor", "", true) + "\n\nDISCOVERED WEAPONS\n" + _tools.Items().Search("weapon", "", true) + "\n\nDISCOVERED FOOD\n" + _tools.Items().Search("food", "", true);
             return p;
         }
 
@@ -263,6 +279,7 @@ To change the panel, end your answer with one line: COACH_UPDATE {json}. Fields:
         const string ToolSchema = @"[
 {""type"":""function"",""function"":{""name"":""search_items"",""description"":""Look up real item stats from the running game. Rows: id | name | type | stats | known or not discovered."",""parameters"":{""type"":""object"",""properties"":{""kind"":{""type"":""string"",""enum"":[""armor"",""weapon"",""magic"",""shield"",""food"",""potion"",""accessory"",""any""]},""query"":{""type"":""string"",""description"":""Optional words matched against the row, e.g. 'Chest', 'eitr regen', 'Swords', 'Fire:Resistant'""},""known_only"":{""type"":""boolean"",""description"":""Only items the player has discovered""}},""required"":[""kind""]}}},
 {""type"":""function"",""function"":{""name"":""evaluate_loadout"",""description"":""Totals for a set of items and foods: armor, move speed, eitr regen, damage taken per hit, food bonuses, resistances, set bonus."",""parameters"":{""type"":""object"",""properties"":{""items"":{""type"":""array"",""items"":{""type"":""string""},""description"":""Item ids from search_items or the player state""},""quality"":{""type"":""integer"",""description"":""Upgrade level, 0 for max""}},""required"":[""items""]}}},
+{""type"":""function"",""function"":{""name"":""plan_gear"",""description"":""Ranked next gear to craft or upgrade, and the meals to cook for the player and the group, already checked against materials in the bag and home chests, crafting station levels and group progress. Give the playstyle to compare another one before switching to it."",""parameters"":{""type"":""object"",""properties"":{""food_style"":{""type"":""string"",""enum"":[""Auto"",""Tank"",""Balanced"",""Stamina"",""Mage""]},""skills"":{""type"":""array"",""items"":{""type"":""string""},""description"":""Weapon skills, same names as in update_coach""}}}}},
 {""type"":""function"",""function"":{""name"":""get_recent_deaths"",""description"":""Details of recent deaths: killer, damage type, biome, gear and foods at that moment."",""parameters"":{""type"":""object"",""properties"":{""count"":{""type"":""integer""}}}}},
 {""type"":""function"",""function"":{""name"":""update_coach"",""description"":""Reshape the hint panel. Send only the fields you want to change; each field you send replaces its old value entirely."",""parameters"":{""type"":""object"",""properties"":{
 ""name"":{""type"":""string"",""description"":""Playstyle label for the panel title, at most 24 characters, player's language""},

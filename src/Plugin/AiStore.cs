@@ -40,8 +40,32 @@ namespace VikingCoach
         public bool SaveKey(Provider p, string key) => Write(p.Id + ".key", key.Trim());
 
         /// <summary>Đồng ý gắn với ngày đọc điều khoản: mod cập nhật điều khoản thì phải hỏi lại.</summary>
-        public bool Agreed(Provider p, string url) => Read(p.Id + ".agreed") == p.Checked + " " + url;
-        public bool Agree(Provider p, string url) => Write(p.Id + ".agreed", p.Checked + " " + url);
+        public bool Agreed(Provider p, string url) => Read(p.Id + ".agreed") == Consent(p, url);
+        public bool Agree(Provider p, string url) => Write(p.Id + ".agreed", Consent(p, url));
+
+        /// <summary>Tăng số này mỗi khi Brief gửi thêm loại dữ liệu mới, để người dùng được hỏi lại.</summary>
+        const string DataVersion = "d3";
+        static string Consent(Provider p, string url) => DataVersion + " " + p.Checked + " " + url;
+
+        // ---------- kho nhà ----------
+
+        /// <summary>Tên file chỉ có mã băm của thế giới, không có tên hay địa chỉ server.</summary>
+        static string HomeFile(string worldId)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return "home-" + BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes("VikingCoach" + worldId)), 0, 6).Replace("-", "").ToLowerInvariant() + ".json";
+        }
+        public HomeStock LoadHome(string worldId) => worldId.Length == 0 ? null : HomeStock.Parse(Read(HomeFile(worldId)));
+        public void SaveHome(string worldId, HomeStock home) { if (worldId.Length > 0) Write(HomeFile(worldId), home.ToJson()); }
+
+        // ---------- model OpenRouter đã bị chặn vì không còn nơi nào hợp điều kiện ----------
+
+        System.Collections.Generic.HashSet<string> _blocked;
+        System.Collections.Generic.HashSet<string> Blocked => _blocked ?? (_blocked = new System.Collections.Generic.HashSet<string>(Read("blocked.txt").Split('\n')));
+        /// <summary>Ghi theo tháng: nơi chạy model đổi liên tục, nên sang tháng mới thì cho thử lại.</summary>
+        static string BlockKey(string model, bool noRetention) => DateTime.UtcNow.ToString("yyyy-MM") + " " + (noRetention ? "zdr " : "") + model;
+        public bool IsBlocked(string model, bool noRetention) => Blocked.Contains(BlockKey(model, noRetention));
+        public void Block(string model, bool noRetention) { if (Blocked.Add(BlockKey(model, noRetention))) Write("blocked.txt", string.Join("\n", Blocked)); }
 
         // ---------- hồ sơ lối chơi ----------
 

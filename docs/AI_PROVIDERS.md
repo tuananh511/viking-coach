@@ -47,6 +47,8 @@ Chỉ khi bạn bấm gửi, và chỉ tới bên đang chọn:
 - Chỉ số, trang bị, đồ ăn, vũ khí và giáp trong túi, hiệu ứng, skill, vùng đang đứng.
 - Tóm tắt lịch sử chết. Người chơi khác chỉ ghi là "player".
 - Khung gợi ý đang theo gì và đang nhắc gì.
+- Món nên nấu và số người nấu cho (từ 0.7.0).
+- Boss nhóm đã hạ, tối đa 20 loại vật liệu trong rương nhà và số lượng (từ 0.6.0). Không gửi vị trí nhà hay rương.
 - Thói quen chơi: tỉ lệ thời gian cầm từng loại vũ khí, ở từng vùng, có đủ 3 món ăn, có Rested; giáp và máu trung bình.
 - Kết quả agent tra cứu: chỉ số món đồ, chi tiết các lần chết.
 
@@ -70,11 +72,24 @@ Lưu dạng chữ thường ở `%LOCALAPPDATA%\VikingCoach\<bên>.key` (Linux: 
 | `search_items` | Tra chỉ số thật của món đồ trong bản game đang chạy, kèm việc bạn đã mở khóa chưa |
 | `evaluate_loadout` | Cộng giáp, tốc độ, hồi eitr, máu mất mỗi đòn, kháng, hiệu ứng bộ |
 | `get_recent_deaths` | Chi tiết các lần chết |
+| `plan_gear` | Danh sách món nên chế, đã xếp hạng và đếm vật liệu bằng mã. AI chọn trong đó chứ không tự tính |
 | `update_coach` | Sửa hồ sơ lối chơi trên máy bạn. Mọi giá trị được kiểm tra, người chơi thấy danh sách thay đổi và hoàn tác được |
 
 Agent không điều khiển được nhân vật. Model không hỗ trợ công cụ thì mod nhét sẵn dữ liệu cơ bản vào câu hỏi và nhận thay đổi dưới dạng văn bản, nhưng kết quả sẽ kém hơn.
 
 Tên model mặc định nằm trong `src/Core/Ai/Providers.cs`. Model miễn phí hay bị thay; báo lỗi model thì bấm nút **Chọn model khác** ngay ở dòng lỗi.
+
+## Tốn bao nhiêu lượt gọi
+
+| Việc | Lượt gọi |
+|---|---|
+| HUD, khung gợi ý, chế đồ, bếp, đếm rương, chọn nhanh lối chơi | **0** |
+| Bấm Xem model | 1 |
+| Một câu hỏi trong chat | 1 tới 6, dự kiến 2 tới 3 (chưa đo với AI thật): tra cứu, chỉnh khung, trả lời |
+
+- Kết quả chế đồ cho lối chơi hiện tại được gửi kèm sẵn, để AI khỏi tốn một lượt hỏi riêng.
+- **Giới hạn theo phút** (lỗi 429, máy chủ bảo chờ tối đa khoảng một phút): mod tự chờ rồi gửi tiếp, giữ lại những gì đã tra. Tối đa hai lần mỗi câu.
+- **Hết lượt theo ngày:** báo ngay, có nút Thử lại và Đổi AI.
 
 ## Danh sách chỉ hiện model miễn phí
 
@@ -83,5 +98,9 @@ Tên model mặc định nằm trong `src/Core/Ai/Providers.cs`. Model miễn ph
 | OpenRouter | `ZeroPrice`: máy chủ ghi giá vào và ra đều bằng `"0"`, hoặc tên có đuôi `:free`. Giá `"-1"` là router tự chọn model, có thể tính tiền, nên bị loại. Chỉ lấy model dùng được công cụ |
 | Gemini, Cloudflare, Z.ai | `KnownOnly`: danh sách của họ không ghi giá, nên chỉ hiện model đã kiểm tra tay trong `Provider.Free` (Gemini thêm họ `gemma-`). **Phải cập nhật tay** khi họ đổi model |
 | Groq, NVIDIA, Mistral, Ollama, Custom | `Everything`: key gói miễn phí dùng được các model họ liệt kê, giới hạn bằng số lượt |
+
+**Công tắc "Chỉ dùng nơi không lưu log" (OpenRouter):** gửi thêm `zdr: true`, và lấy danh sách từ [endpoints/zdr](https://openrouter.ai/docs/guides/features/zdr), bỏ những nơi giữ lại câu bị bộ lọc an toàn đánh dấu. Còn rất ít model miễn phí. `data_collection: deny` loại nơi có thể train, còn `zdr` loại cả nơi có lưu log.
+
+Model nào đã bị chặn một lần thì mod ẩn tới hết tháng (`blocked.txt`), vì OpenRouter không cho biết trước model miễn phí nào chỉ có nơi train.
 
 Tên model vẫn gõ tay được. Tên không nằm trong danh sách miễn phí thì có dòng cảnh báo có thể mất tiền.

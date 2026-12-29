@@ -39,11 +39,11 @@ namespace VikingCoach.Core
     /// <summary>Biến dữ liệu thành nội dung bảng. Không chứa kích thước hay màu, việc đó của Hud.</summary>
     public static class PanelBuilder
     {
-        public static readonly string[] Ids = { "vitals", "food", "coach", "gear", "session" };
+        public static readonly string[] Ids = { "vitals", "food", "coach", "gear", "session", "craft", "meal" };
 
-        public static List<Panel> Build(PlayerSnapshot s, SessionStats session, List<Tip> tips, string planName = "") => new List<Panel>
+        public static List<Panel> Build(PlayerSnapshot s, SessionStats session, List<Tip> tips, string planName = "", GearPlan plan = null, DateTime utcNow = default, MealPlan meals = null) => new List<Panel>
         {
-            Vitals(s), Food(s), CoachPanel(tips, planName), Gear(s), Session(s, session)
+            Vitals(s), Food(s), CoachPanel(tips, planName), Gear(s), Session(s, session), Craft(plan, utcNow), Kitchen(meals)
         };
 
         static Panel New(string id, float width, string aside) => new Panel { Id = id, Title = Text.Get("panel." + id), Width = width, Aside = aside };
@@ -100,6 +100,34 @@ namespace VikingCoach.Core
             return p;
         }
 
+        static Panel Craft(GearPlan plan, DateTime now)
+        {
+            var p = New("craft", 300, plan == null ? "" : Knowledge.BiomeName(plan.Stage));
+            void Line(string text, Tone tone) { if (text.Length > 0) p.Rows.Add(new Row { Left = text, Tip = true, Tone = tone }); }
+            if (plan == null) { Line(Text.Get("craft.wait"), Tone.Muted); return p; }
+            Line(GearPlanner.SaySwitch(plan), Tone.Muted);
+            if (plan.MissingResist.Length > 0) Line(Text.Get("craft.resist", Knowledge.BiomeName(plan.Stage), Text.Get("resist." + plan.MissingResist)), Tone.Warning);
+            foreach (var i in plan.Ideas)
+                Line(GearPlanner.Say(i), i.State == GearState.AtHome || (i.State == GearState.Ready && i.StationHave >= i.StationLevel) ? Tone.Good : i.State == GearState.Locked ? Tone.Muted : Tone.Warning);
+            if (plan.Ideas.Count == 0) Line(Text.Get("craft.none"), Tone.Good);
+            if (plan.NewerGame.Length > 0) Line(Text.Get("craft.version", plan.NewerGame, Knowledge.GameVersion), Tone.Muted);
+            if (!plan.HomeKnown) Line(Text.Get("craft.nohome"), Tone.Muted);
+            else if (DateTime.TryParse(plan.HomeTimeUtc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var seen) && (now - seen).TotalMinutes >= 10)
+                Line(Text.Get("craft.old", Text.Ago((float)(now - seen).TotalMinutes)), Tone.Muted);
+            return p;
+        }
+
+        static Panel Kitchen(MealPlan plan)
+        {
+            var p = New("meal", 300, plan == null ? "" : Text.Get("meal.aside", plan.People, plan.Rounds));
+            void Line(string text, Tone tone) { if (text.Length > 0) p.Rows.Add(new Row { Left = text, Tip = true, Tone = tone }); }
+            if (plan == null) { Line(Text.Get("craft.wait"), Tone.Muted); return p; }
+            Line(MealPlanner.SayMine(plan), Tone.Muted);
+            foreach (var m in plan.Meals) Line(MealPlanner.Say(m), m.Lacks.Count == 0 && (m.StationName.Length == 0 || m.StationOk) ? Tone.Good : Tone.Warning);
+            Line(MealPlanner.SayPlant(plan), Tone.Muted);
+            return p;
+        }
+
         static Panel Session(PlayerSnapshot s, SessionStats st)
         {
             var p = New("session", 240, Text.Duration(st.PlaySeconds));
@@ -146,7 +174,7 @@ namespace VikingCoach.Core
         public static readonly Dictionary<string, float[]> Defaults = new Dictionary<string, float[]>
         {
             ["vitals"] = new[] { 0.01f, 0.17f }, ["food"] = new[] { 0.01f, 0.37f }, ["coach"] = new[] { 0.01f, 0.63f },
-            ["gear"] = new[] { 0.99f, 0.36f }, ["session"] = new[] { 0.99f, 0.54f },
+            ["gear"] = new[] { 0.99f, 0.36f }, ["session"] = new[] { 0.99f, 0.54f }, ["craft"] = new[] { 0.99f, 0.76f }, ["meal"] = new[] { 0.79f, 0.76f },
         };
     }
 }

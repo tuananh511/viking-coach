@@ -13,7 +13,7 @@ namespace VikingCoach.Core.Ai
         static string N(float v) => v.ToString("0", CultureInfo.InvariantCulture);
         public static string Token(string id) => id.Replace("$item_", "").Replace("$enemy_", "");
 
-        public static string Player(PlayerSnapshot s, SessionStats st, IReadOnlyList<DeathRecord> deaths, CoachProfile profile, Habits habits, IEnumerable<Tip> tips)
+        public static string Player(PlayerSnapshot s, SessionStats st, IReadOnlyList<DeathRecord> deaths, CoachProfile profile, Habits habits, IEnumerable<Tip> tips, WorldState world = null, GearPlan plan = null, MealPlan meals = null)
         {
             var l = new List<string>
             {
@@ -29,6 +29,16 @@ namespace VikingCoach.Core.Ai
                 "skills: " + Join(s.Skills.Where(k => k.Value >= 1).OrderByDescending(k => k.Value).Take(10).Select(k => k.Key + " " + N(k.Value))),
                 $"this session: {N(st.PlaySeconds / 60)} min, {st.Deaths} deaths" + (s.TotalDeaths >= 0 ? $", {s.TotalDeaths} deaths total" : "")
             };
+            if (world != null)
+            {
+                l.Add("group progress: bosses defeated " + Join(Knowledge.Stages.Where(b => world.Keys.Contains(b.BossKey, System.StringComparer.OrdinalIgnoreCase)).Select(b => b.Boss)) + "; working on " + Knowledge.BiomeName(world.Stage));
+                if (world.Home != null)
+                    l.Add("materials in home chests (seen " + world.Home.TimeUtc + "): " + Join(world.Home.Items.Where(i => Knowledge.StageOfMaterial(Token(i.Key)) >= 0)
+                        .OrderByDescending(i => Knowledge.StageOfMaterial(Token(i.Key))).ThenByDescending(i => i.Value).Take(20).Select(i => Token(i.Key) + " x" + i.Value)));
+            }
+            // Kèm sẵn để AI khỏi tốn thêm một lượt gọi plan_gear cho lối chơi hiện tại.
+            if (plan != null) l.Add("best next gear, computed by the mod:\n" + GearPlanner.Describe(plan));
+            if (meals != null) l.Add(MealPlanner.Describe(meals));
             if (deaths.Count > 0)
             {
                 l.Add($"last {deaths.Count} deaths: killers {Top(deaths.Select(d => d.KillerId.Length > 0 ? Token(d.KillerId) : d.HitType))}; damage {Top(deaths.Select(d => d.HitType))}; biomes {Top(deaths.Select(d => d.Biome))}");

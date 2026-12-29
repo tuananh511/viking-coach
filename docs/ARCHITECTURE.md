@@ -34,6 +34,7 @@ Người chơi ──> ChatWindow ──> Agent ──> AiClient ──> API đ�
 | `src/Plugin/ChatWindow.cs` | Cửa sổ chỉnh lối chơi: chọn AI, trò chuyện, xem khung đang theo gì | BepInEx, Unity |
 | `src/Plugin/AiClient.cs` | Gọi HTTP trên luồng phụ. Nơi duy nhất dùng mạng | .NET |
 | `src/Plugin/AiStore.cs` | Key, sự đồng ý, hồ sơ lối chơi | File hệ thống |
+| `src/Core/Knowledge.cs`, `World.cs`, `GearPlanner.cs`, `MealPlanner.cs`, `GameData.cs` | Gợi ý chế đồ và nấu ăn, xuất dữ liệu game: bảng kiến thức, công thức và tiến trình, chấm điểm. Xem `docs/KNOWLEDGE.md` | Không |
 | `src/Plugin/InputBlock.cs` | Chặn phím game khi đang gõ | Harmony |
 | `src/Plugin/HudFonts.cs`, `Fonts/` | Phông nhúng trong DLL, chép ra `BepInEx/cache/VikingCoach` rồi nạp | Unity |
 | `stubs/` | Unity và Valheim giả: để biên dịch và để chạy mô phỏng. Không bao giờ cài vào game | |

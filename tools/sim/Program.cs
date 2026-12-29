@@ -138,6 +138,32 @@ static class Sim
         Add("soup", "Súp nấm phép", ItemType.Consumable, true, s => { s.m_food = 28; s.m_foodStamina = 10; s.m_foodEitr = 85; s.m_foodBurnTime = 1500; });
     }
 
+    /// <summary>Công thức, tiến trình và rương nhà giả. Số vật liệu đặt để thấy đủ các tình huống trên bảng, KHÔNG phải công thức của Valheim.</summary>
+    static void FillWorld(Player p)
+    {
+        ItemDrop Mat(string id, string name) { Localization.FakeWords["$item_" + id] = name; p.m_knownMaterial.Add("$item_" + id); return new ItemDrop { m_itemData = new ItemData { m_shared = new SharedData { m_name = "$item_" + id } } }; }
+        ItemDrop Find(string id) => ObjectDB.instance.m_items.Select(g => (ItemDrop)g.FakeComponent).First(d => d.m_itemData.m_shared.m_name == "$item_" + id);
+        Localization.FakeWords["$piece_forge"] = "Lò rèn"; Localization.FakeWords["$piece_magetable"] = "Bàn phép";
+        ItemDrop iron = Mat("iron", "Sắt"), hide = Mat("deerhide", "Da hươu"), linen = Mat("elderbark", "Vỏ cây cổ");
+        void Add(string id, string station, int level, params (ItemDrop, int, int)[] needs) => ObjectDB.instance.m_recipes.Add(new Recipe { m_item = Find(id), m_minStationLevel = level, m_craftingStation = new CraftingStation { m_name = station },
+            m_amount = id == "sausage" ? 4 : 1, m_resources = needs.Select(n => new Piece.Requirement { m_resItem = n.Item1, m_amount = n.Item2, m_amountPerLevel = n.Item3 }).ToArray() });
+        Add("chest_iron", "$piece_forge", 2, (iron, 20, 5), (hide, 2, 0)); Add("legs_iron", "$piece_forge", 2, (iron, 20, 5), (hide, 2, 0));
+        Add("chest_robe", "$piece_magetable", 1, (linen, 20, 10)); Add("legs_robe", "$piece_magetable", 1, (linen, 20, 10)); Add("staff", "$piece_magetable", 1, (linen, 12, 4), (iron, 4, 2));
+        ItemDrop pig = Mat("boar_meat", "Thịt heo rừng"), guts = Mat("entrails", "Ruột"), turnip = Mat("turnip", "Củ cải"), thistle = Mat("thistle", "Cây kế");
+        Localization.FakeWords["$piece_cauldron"] = "Nồi";
+        foreach (var (id, name, hp, st) in new[] { ("sausage", "Xúc xích", 55f, 18f), ("stew", "Súp củ cải", 18f, 55f) })
+        { var m = Meal(id, name, hp, st); m.m_shared.m_icons = new[] { m.icon }; ObjectDB.instance.m_items.Add(new GameObject { FakeComponent = new ItemDrop { m_itemData = m } }); }
+        Add("sausage", "$piece_cauldron", 2, (guts, 4, 0), (pig, 1, 0), (thistle, 1, 0)); Add("stew", "$piece_cauldron", 2, (pig, 1, 0), (turnip, 3, 0));
+        p.m_knownStations["$piece_cauldron"] = 2; ZNet.instance.players.AddRange(new ZNet.PlayerInfo[3]);
+        p.m_knownStations["$piece_forge"] = 3; p.m_knownStations["$piece_magetable"] = 1;
+        ZoneSystem.instance.keys.AddRange(new[] { "defeated_eikthyr", "defeated_gdking" });
+        Game.instance.profile.hasBed = true;
+        UnityEngine.Object.FakeAll.Clear();
+        var chest = new Container { FakeParent = new Piece() };
+        foreach (var (id, n) in new[] { ("iron", 34), ("deerhide", 12), ("elderbark", 14), ("entrails", 16), ("boar_meat", 14), ("thistle", 5), ("turnip", 12) }) chest.inv.items.Add(new ItemData { m_stack = n, m_shared = new SharedData { m_name = "$item_" + id } });
+        UnityEngine.Object.FakeAll.Add(chest);
+    }
+
     static Dictionary<string, object> Args(params object[] kv)
     {
         var d = new Dictionary<string, object>();
@@ -175,7 +201,21 @@ static class Sim
     static void SmokeChat(Player p, Action<bool, string> check)
     {
         using var ai = new MockAi();
+        // ---------- chế đồ ----------
         FillObjectDb(p);
+        FillWorld(p);
+        p.inv.items.First(i => i.m_shared.m_name == "$item_chest").armor = 8;
+        check(Texts.Contains("Chế đồ tiếp theo") && Texts.Contains("Đang xem công thức..."), "chế đồ: chưa đọc xong công thức thì nói đang đọc");
+        for (var i = 0; i < 400 && !string.Join(" ", Texts).Contains("Giáp sắt: đủ đồ"); i++) Frame();
+        var all = string.Join(" ", Texts);
+        check(all.Contains("Giáp sắt: đủ đồ. Làm ở Lò rèn cấp 2."), "chế đồ: đếm đồ trong rương nhà, ra món làm được ngay");
+        check(all.Contains("Bạn nên ăn: Xúc xích, Súp củ cải") && Texts.Contains("3 người, 3 bữa") && all.Contains("Xúc xích x9 (55 máu): đủ nguyên liệu") && all.Contains("Trồng thêm: 15 Củ cải"), "bếp: tính cho cả nhóm, nói cần trồng gì");
+        check(File.Exists(Path.Combine(_dir, "VikingCoach", "gamedata-1.0.21.json")), "xuất dữ liệu của bản game đang chạy");
+        check(all.Contains("Swamp cần kháng độc") && Texts.Contains("Swamp"), "chế đồ: thấy vùng nhóm đang nhắm tới và kháng còn thiếu");
+        check(Directory.GetFiles(Path.Combine(_dir, "user"), "home-*.json").Length == 1 && !File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "user"), "home-*.json")[0]).Contains("777"), "chế đồ: kho nhà lưu trên máy, không ghi mã thế giới");
+        p.transform.position = new Vector3 { x = 500 };
+        for (var i = 0; i < 150; i++) Frame();
+        check(string.Join(" ", Texts).Contains("Giáp sắt: đủ đồ"), "chế đồ: đi xa vẫn nhớ kho nhà");
         Set(_config, "Panel.coach", "Visible", true);
         Input.FakeDown.Add(KeyCode.F9); Frame(); Frame();
         check(Texts.Contains("Chọn AI") && Texts.Contains("Có train") && Texts.Contains("Không train"), "chat: lần đầu mở màn chọn AI, thấy nhãn train");
@@ -244,6 +284,11 @@ static class Sim
         check(WaitFor(() => string.Join(" ", Texts).Contains("Coach đã trả lời")), "chat: đóng cửa sổ vẫn nhận trả lời, HUD báo");
         Input.FakeDown.Add(KeyCode.F9); Frame(); Frame();
         check(Texts.Contains("Trả lời sau.") && !string.Join(" ", Texts).Contains("Coach đã trả lời"), "chat: mở lại thấy câu trả lời");
+        // Giới hạn theo phút: tự chờ rồi gửi tiếp. Theo ngày (máy chủ bảo chờ lâu): báo ngay.
+        ai.RetryAfter = 3; ai.Replies.Enqueue((429, "")); ai.Say("Chờ xong rồi trả lời.");
+        GUI.FakeTyped["vc_input"] = "z"; Frame(); Click("Gửi");
+        check(WaitFor(() => Texts.Any(t => t.Contains("tự gửi tiếp"))) && WaitFor(() => Texts.Contains("Chờ xong rồi trả lời.")), "chat: chạm giới hạn ngắn hạn thì tự chờ rồi gửi tiếp");
+        ai.RetryAfter = 4000;
         ai.Replies.Enqueue((429, "{\"error\":{\"message\":\"slow down\"}}"));
         GUI.FakeTyped["vc_input"] = "x"; Frame(); Click("Gửi");
         check(WaitFor(() => string.Join(" ", Texts).Contains("Hết lượt miễn phí")), "chat: báo hết lượt bằng lời dễ hiểu");
@@ -280,7 +325,7 @@ static class Sim
             var frames = GUI.FakeCommands.Where(c => (string)c[0] == "box" && (float)c[9] == 1f && (float)c[3] > 200 * h / 1080f).Select(c => new Rect((float)c[1], (float)c[2], (float)c[3], (float)c[4])).ToList();
             var inside = frames.All(r => r.x >= 0 && r.y >= 0 && r.x + r.width <= w && r.y + r.height <= h);
             var overlap = frames.Where((a, i) => frames.Skip(i + 1).Any(b => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height)).Any();
-            Check(frames.Count == 5 && inside && !overlap, $"{w}x{h}: 5 bảng trong màn hình, không đè nhau");
+            Check(frames.Count == 7 && inside && !overlap, $"{w}x{h}: 7 bảng trong màn hình, không đè nhau");
         }
         Screen.FakeWidth = 1920; Screen.FakeHeight = 1080;
 
@@ -312,7 +357,7 @@ static class Sim
         p.Hit(new HitData { m_hitType = HitType.EnemyHit, attacker = new Character { m_name = "$enemy_blob" } });
         p.health = 0; p.inv.items.Clear();
         for (var i = 0; i < 5; i++) Frame();
-        var deaths = File.ReadLines(Directory.GetFiles(Path.Combine(_dir, "VikingCoach")).Single()).Where(l => l.Contains("\"death\"")).ToList();
+        var deaths = File.ReadLines(Directory.GetFiles(Path.Combine(_dir, "VikingCoach"), "*.jsonl").Single()).Where(l => l.Contains("\"death\"")).ToList();
         Check(deaths.Count == 1 && deaths[0].Contains("$enemy_blob") && deaths[0].Contains("$item_sword"), "ghi một lần chết, kèm đồ trước khi chết");
         // Harmony của BepInEx 5 chỉ chạy trên Mono (như trong game), không chạy trên .NET 8, nên cảnh báo này là bình thường ở đây.
         var warnings = Log.Where(l => l.StartsWith("Warning") && !l.Contains("Input block:")).ToList();
@@ -334,9 +379,10 @@ static class Sim
         {
             Set(c, "Display", "Scale", 1.6f); Set(c, "Coach", "MaxTips", 3);
             void At(string id, float px, float py) { Set(c, "Panel." + id, "X", px); Set(c, "Panel." + id, "Y", py); }
-            At("vitals", 0.0125f, 0.02f); At("food", 0.0125f, 0.273f); At("coach", 0.5f, 0.53f); At("gear", 0.987f, 0.02f); At("session", 0.987f, 0.265f);
+            At("vitals", 0.0125f, 0.02f); At("food", 0.0125f, 0.273f); At("coach", 0.5f, 0.53f); At("gear", 0.987f, 0.02f); At("session", 0.987f, 0.265f); At("craft", 0.987f, 0.56f); At("meal", 0.987f, 0.72f); Set(c, "Panel.meal", "Visible", false);
         });
         var p = Player.m_localPlayer = NewPlayer();
+        FillObjectDb(p); FillWorld(p); p.inv.items.First(i => i.m_shared.m_name == "$item_chest").armor = 8;
         var steak = Meal("snake", "Thịt rắn hầm", 80, 26); p.inv.items.Add(steak);
         var mead = Item("mead_poisonres", "Thuốc kháng độc", ItemType.Consumable); mead.m_equipped = false; p.inv.items.Add(mead);
 
@@ -386,10 +432,10 @@ static class Sim
         {
             Set(c, "Display", "Scale", 1.44f); Set(c, "Coach", "MaxTips", 3); Set(c, "AI", "WindowX", 0.62f); Set(c, "AI", "WindowY", 0.08f);
             void At(string id, float px, float py) { Set(c, "Panel." + id, "X", px); Set(c, "Panel." + id, "Y", py); }
-            At("vitals", 0.0125f, 0.02f); At("food", 0.0125f, 0.285f); At("coach", 0.0137f, 0.55f); At("gear", 0.987f, 0.02f); Set(c, "Panel.session", "Visible", false);
+            At("vitals", 0.0125f, 0.02f); At("food", 0.0125f, 0.285f); At("coach", 0.0137f, 0.55f); At("gear", 0.987f, 0.02f); At("craft", 0.987f, 0.32f); Set(c, "Panel.meal", "Visible", false); Set(c, "Panel.session", "Visible", false);
         });
         var p = Player.m_localPlayer = NewPlayer();
-        FillObjectDb(p);
+        FillObjectDb(p); FillWorld(p);
         p.eitr = p.maxEitr = 25; p.stamina = p.maxStamina = 110;
         ItemData Bag(ItemData i) { i.m_equipped = false; p.inv.items.Add(i); return i; }
         var robe = Bag(Item("chest_robe", "Áo phép", ItemType.Chest, armor: 9)); var skirt = Bag(Item("legs_robe", "Quần phép", ItemType.Legs, armor: 9));

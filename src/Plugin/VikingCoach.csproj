@@ -4,7 +4,7 @@
     <AssemblyName>VikingCoach</AssemblyName>
     <RootNamespace>VikingCoach</RootNamespace>
     <!-- Giữ khớp với Plugin.Version. -->
-    <Version>0.5.0</Version>
+    <Version>0.7.0</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- BepInEx.dll dùng net35, bản quyền LGPL-2.1: tải từ release chính thức lúc build, không đưa vào repo. -->
     <BepInExVersion>5.4.23.6</BepInExVersion>

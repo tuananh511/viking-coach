@@ -2,8 +2,8 @@
 
 Sao lưu nhân vật và thế giới trước. Thử ở thế giới riêng trên máy trước, rồi mới vào server chung.
 
-1. **Nạp:** `BepInEx/LogOutput.log` có dòng `Viking Coach 0.5.0 loaded`. Ghi lại mọi dòng `Valheim member not available`.
-2. **HUD:** vào thế giới, thấy 5 bảng. So máu, giáp, sức nặng với màn hình túi đồ của game. Kiểm tra dấu tiếng Việt, góc bo và icon. Dòng `Bundled font` trong log cho biết phông có nạp được không.
+1. **Nạp:** `BepInEx/LogOutput.log` có dòng `Viking Coach 0.7.0 loaded`. Ghi lại mọi dòng `Valheim member not available`.
+2. **HUD:** vào thế giới, thấy 7 bảng. So máu, giáp, sức nặng với màn hình túi đồ của game. Kiểm tra dấu tiếng Việt, góc bo và icon. Dòng `Bundled font` trong log cho biết phông có nạp được không.
 3. **Vị trí:** F8, kéo từng bảng ra bốn góc. Thử cả phím mũi tên. F8 để lưu, tắt mở game, vị trí phải còn. Đổi độ phân giải, bảng phải nằm trong màn hình.
 4. **Đồ ăn:** ăn một món, thời gian phải khớp với game. Còn ô trống và trong túi có đồ ăn thì phải có gợi ý.
 5. **Trang bị:** mặc, tháo, đổi vũ khí, độ bền cập nhật trong khoảng 1 giây.
@@ -12,6 +12,24 @@ Sao lưu nhân vật và thế giới trước. Thử ở thế giới riêng tr
 8. **FPS:** so khi bật và tắt bằng F7 ở cùng một chỗ.
 9. **Riêng tư:** mở file `.jsonl`, chắc chắn không có tên nhân vật, tên người chơi khác hay server.
 10. **Server chung:** hỏi admin rồi mới thử. Bị từ chối kết nối thì ghi lại thông báo.
+
+## Chế đồ
+
+1. Vào thế giới, chờ khoảng 5 giây. Log có `Item catalog: ... items, ... recipes` với vài trăm công thức. Ghi lại nếu game khựng.
+2. Chữ nhỏ ở góc bảng phải là vùng ngay sau boss xa nhất nhóm đã hạ.
+3. Nhận giường ở nhà, đứng gần khoảng 10 giây. Dòng "Chưa tính đồ trong rương" phải mất. So số vật liệu thiếu với màn chế tạo của game.
+4. Đi xa hơn 100 m: gợi ý vẫn giữ.
+5. Để đồ vào rương riêng của người khác, hoặc rương trong ward bạn không có quyền: mod không được đếm. Ward không được nháy sáng.
+6. F9, **Khung gợi ý**, chọn **Phép**: bảng đổi trong vài giây.
+7. Gợi ý nào vô lý thì ghi lại: đang mặc gì, vùng nào, lối chơi nào, mod gợi ý gì.
+
+## Bếp
+
+1. Log có `... cooking steps` lớn hơn 20. Nếu bằng 0 thì bánh và thịt nướng sẽ không tính ngược được.
+2. So một món với màn nấu của game: số nguyên liệu mỗi mẻ, số cái mỗi mẻ, cấp nồi.
+3. Bỏ thêm nguyên liệu vào rương gần giường: phần thiếu giảm đúng số đó.
+4. F9, **Khung gợi ý**: đổi số người và số bữa, bảng đổi theo.
+5. Gửi file `BepInEx/VikingCoach/gamedata-1.0.21.json` để soi bảng viết tay.
 
 ## Chỉnh lối chơi bằng AI
 

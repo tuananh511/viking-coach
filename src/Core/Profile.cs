@@ -128,6 +128,28 @@ namespace VikingCoach.Core
             return p;
         }
 
+        /// <summary>Chọn nhanh lối chơi không cần AI. Chỉ đụng tới kiểu đồ ăn và skill phép, giữ nguyên mọi thứ khác.</summary>
+        public CoachProfile WithStyle(PlayStyle style)
+        {
+            var next = Clone();
+            next.FoodStyle = style;
+            next.Skills.RemoveAll(k => k == "ElementalMagic" || k == "BloodMagic");
+            if (style == PlayStyle.Mage) next.Skills = new List<string> { "ElementalMagic", "BloodMagic" };
+            // Tên cũ do AI đặt không còn đúng với lối chơi mới.
+            next.Name = "";
+            return next;
+        }
+
+        /// <summary>Lối chơi ở nhà trồng trọt, nấu nướng: ăn nhiều thể lực, không nhắc chuyện vũ khí hợp skill.</summary>
+        public CoachProfile AsFarmer()
+        {
+            var next = WithStyle(PlayStyle.Stamina);
+            next.Name = Text.Get("pick.Farmer");
+            next.Skills.Clear();
+            if (!next.Muted.Contains("weapon_skill")) next.Muted.Add("weapon_skill");
+            return next;
+        }
+
         public CoachProfile Clone() => Parse(ToJson());
 
         static string Cut(string s, int max) { s = s.Replace('\n', ' ').Trim(); return s.Length > max ? s.Substring(0, max) : s; }
@@ -141,6 +163,7 @@ namespace VikingCoach.Core
             var ch = changes = new List<string>();
             var bad = problems = new List<string>();
             bool Has(string k) => MiniJson.Get(o, k) != null;
+            string before = string.Join(",", Skills), foodBefore = FoodStyle.ToString();
 
             if (Has("name")) Name = Cut(MiniJson.Str(o, "name"), 24);
             if (Has("goal"))
@@ -207,6 +230,10 @@ namespace VikingCoach.Core
                 foreach (var r in Reminders.Where(r => list.All(x => x.Message != r.Message))) ch.Add(Text.Get("chg.remove", r.Message));
                 Reminders = list;
             }
+            // Đổi hẳn lối chơi mà quên dọn đồ cũ thì nhắc AI rà lại, vì trường không gửi sẽ được giữ nguyên.
+            if (before == string.Join(",", Skills) && foodBefore == FoodStyle.ToString()) return;
+            if (!Has("reminders") && Reminders.Count > 0) bad.Add("playstyle changed but old reminders were kept: " + string.Join(" / ", Reminders.Select(r => r.Message)) + ". Send reminders again with only those that still fit, or [] to clear");
+            if (!Has("items") && Items.Count > 0) bad.Add("old target items were kept: " + string.Join(", ", Items) + ". Send items again if they no longer fit");
         }
     }
 

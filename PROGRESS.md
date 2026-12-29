@@ -1,6 +1,6 @@
 # Tiến độ
 
-Cập nhật: 2026-12-28. Phiên bản: 0.5.0. Game mục tiêu: Valheim 1.0.21 (Unity 6000.0), PC, BepInEx 5.
+Cập nhật: 2026-12-29. Phiên bản: 0.7.0. Game mục tiêu: Valheim 1.0.21 (Unity 6000.0), PC, BepInEx 5.
 
 ## Tình trạng một câu
 
@@ -21,8 +21,13 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 | Tên thành viên Valheim | Đối chiếu mã nguồn các mod đã cập nhật sau bản 1.0, chi tiết trong `docs/VALHEIM_API.md` |
 | Trang xem lại | Mở bằng Chromium với dữ liệu mẫu, khổ rộng và khổ điện thoại |
 
+| Gợi ý chế đồ ra món hợp lý | Chạy với 306 công thức thật của bản 1.0.7 (danh sách của Jotunn), 7 giai đoạn, 4 lối chơi. Tốc độ và hồi eitr là số xấp xỉ |
+| Món ăn được chọn hợp lý | 170 công thức thật (1.0.7) với chỉ số từ wiki, 8 vùng, 4 lối chơi. Đọc bằng mắt và so với món người chơi hay dùng |
+
 ## Chưa kiểm chứng
 
+- [ ] **Bảng Bếp trong game thật:** đọc được lò nướng, cối xay từ `ZNetScene.m_prefabs` (log `cooking steps`), mâm tiệc có chỉ số ăn, số người online đúng.
+- [ ] **Soi bảng viết tay bằng `gamedata-1.0.21.json`** lấy từ game thật. Hiện mới soi bằng danh sách 1.0.7.
 - [x] DLL nạp được trong game thật (người dùng xác nhận với 0.4.0).
 - [ ] Phông đi kèm nạp được bằng `new Font(đường dẫn)`. **Trong game thật, 0.4.1 rơi về Segoe UI** (thấy qua ảnh chụp). 0.4.2 đổi cách kiểm tra và ghi log dòng `Bundled font`; chờ log để biết là phép kiểm tra sai hay Unity không nạp được. Nếu không nạp được, hướng tiếp theo là vẽ chữ bằng TextMeshPro.
 - [ ] Màu chữ sau khi bù Linear khớp với màu trong mã.
@@ -32,6 +37,9 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 - [ ] Chất lượng chỉnh khung: chưa đánh giá với model thật. Cần xem AI có hỏi quá nhiều không, nhắc riêng có đúng tình huống không, có tắt nhầm luật hữu ích không. Lời nhắc trong `Agent.SystemPrompt` nên chỉnh sau khi đọc vài chục câu trả lời.
 - [x] Mở F9 thì con trỏ hiện và bấm được (ảnh chụp 0.4.1).
 - [ ] F8 kéo bảng, nhân vật đứng yên khi mở F9, đóng lại thì điều khiển bình thường.
+- [ ] **Bảng chế đồ trong game thật:** số công thức đọc được (log `Item catalog: ... recipes`), đếm rương đúng, `HaveCustomSpawnPoint`, `GetCustomSpawnPoint`, `GetWorldUID`, `m_knownStations` còn tồn tại. Có khựng khi vào thế giới hay mỗi 10 giây khi đứng ở nhà đông đồ không.
+- [ ] Máy khách nhận đủ global key từ server.
+- [ ] Danh sách `endpoints/zdr` của OpenRouter tải được không cần key.
 - [ ] Lăn chuột trong danh sách model và khung chat (đọc `UnityInput` rồi tới `ZInput.GetMouseScrollWheel`). Đã có nút và thanh kéo dự phòng.
 - [ ] Lọc model miễn phí với dữ liệu OpenRouter thật; mới thử bằng dữ liệu mẫu theo tài liệu của họ.
 - [ ] Các bước trong `docs/INSTALL.md` chưa có người mới làm theo từ đầu.
@@ -50,7 +58,7 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 - Vùng hiện bằng tên tiếng Anh gốc của game (Swamp, Mountain...).
 - Gợi ý giáp chỉ so chỉ số giáp, chưa tính hiệu ứng bộ và kháng sát thương.
 - Gợi ý vũ khí chỉ so cấp skill, chưa so sát thương.
-- Không đọc đồ trong rương.
+- Chỉ đọc rương quanh giường, và chỉ khi đang ở nhà. Giới hạn khác của phần chế đồ: `docs/KNOWLEDGE.md`.
 - Trang bị đang dùng ở slot do mod khác thêm chỉ hiện nếu mod đó vẫn đánh dấu `m_equipped`.
 - Chưa hỗ trợ tay cầm trong chế độ chỉnh vị trí.
 
@@ -59,7 +67,7 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 1. **Thử trong game**, sửa những gì vỡ, đánh dấu danh sách trên.
 2. Thay GIF mô phỏng bằng GIF quay thật. Che tên nhân vật, tên server, khung chat trước khi đăng.
 3. Tách phiên và lịch sử chết theo nhân vật, dùng mã băm có muối cục bộ thay cho tên.
-4. So sánh vũ khí theo sát thương thật, gợi ý kháng theo vùng.
+4. Tự tổng kết mỗi ngày (bản sau): tắt sẵn, hỏi đồng ý riêng, chỉ tính dữ liệu sau lần đổi lối chơi gần nhất, không đề xuất đổi mục tiêu người chơi đã nói, người chơi bấm đồng ý thì khung mới đổi.
 5. Dịch tên vùng.
 6. Đóng gói cho Thunderstore: `manifest.json`, `icon.png` 256x256.
 7. Cho agent biết điểm yếu của quái và nguyên liệu công thức (`ObjectDB.m_recipes`), để gợi ý theo vùng và theo độ khó kiếm đồ.

@@ -15,7 +15,7 @@ Thư mục `BepInEx/VikingCoach/`, mỗi lần chạy game một file `session-Y
 - Trường của `death` là đồ và món ăn ngay **trước** khi chết.
 
 ```json
-{"v":1,"t":"session","ts":"2026-01-02T03:04:05Z","mod":"0.5.0"}
+{"v":1,"t":"session","ts":"2026-01-02T03:04:05Z","mod":"0.7.0"}
 {"t":"death","ts":"2026-01-02T03:20:11Z","killer":"$enemy_blob","killerName":"Blob","hitType":"Poisoned","biome":"Swamp","armor":42,"hpMax":110,"life":966,"foodCount":2,"rested":true,"foods":"$item_sausages|$item_turnipstew","gear":"$item_sword_iron|$item_chest_iron"}
 ```
 
@@ -29,3 +29,7 @@ Trình đọc phải bỏ qua dòng hỏng và trường lạ. Thêm trường m
 {"name":"Pháp sư đánh xa","goal":"Đứng xa bắn phép","food_style":"Mage","skills":["ElementalMagic"],"items":["chest_robe"],"mute":["rested"],"hp_warning":45,
  "reminders":[{"text":"Eitr sắp cạn, lùi ra xa.","weapon_skill":"ElementalMagic","eitr_below":40,"important":true}],"updated":"2026-01-02T03:04:05Z"}
 ```
+
+# Kho nhà
+
+`home-<mã băm>.json` cùng thư mục, mỗi thế giới một file: `ts` là lần cuối đứng gần giường, `items` là token tới số lượng. Xóa lúc nào cũng được, mod sẽ đếm lại.

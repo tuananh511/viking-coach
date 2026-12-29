@@ -46,7 +46,10 @@ namespace VikingCoach.Core.Ai
             var result = new List<string>();
             foreach (var m in MiniJson.List(root, "data").Concat(MiniJson.List(root, "models").Where(m => MiniJson.List(m, "supportedGenerationMethods").Contains("generateContent"))))
             {
-                var id = MiniJson.Str(m, "id").Length > 0 ? MiniJson.Str(m, "id") : MiniJson.Str(m, "name");
+                var id = new[] { "model_id", "id", "name" }.Select(k => MiniJson.Str(m, k)).FirstOrDefault(v => v.Length > 0) ?? "";
+                // Danh sách nơi không lưu log (endpoints/zdr) gồm cả nơi giữ lại câu bị bộ lọc an toàn đánh dấu, và model không dùng được công cụ.
+                if (MiniJson.Get(m, "safety_retention") is bool kept && kept) continue;
+                if (MiniJson.Str(m, "model_id").Length > 0 && !MiniJson.Strings(m, "supported_parameters").Contains("tools")) continue;
                 if (id.StartsWith("models/")) id = id.Substring(7);
                 if (id.Length == 0 || !LooksLikeChat(id) || result.Contains(id)) continue;
                 var price = MiniJson.Get(m, "pricing");
@@ -66,7 +69,7 @@ namespace VikingCoach.Core.Ai
         {
             new Provider
             {
-                Id = "groq", Name = "Groq", BaseUrl = "https://api.groq.com/openai/v1", Model = "openai/gpt-oss-120b", Free = new[] { "openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant" }, Training = Training.No, Checked = "2026-12-28",
+                Id = "groq", Name = "Groq", BaseUrl = "https://api.groq.com/openai/v1", Model = "openai/gpt-oss-120b", Free = new[] { "openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b" }, Training = Training.No, Checked = "2026-12-28",
                 KeyUrl = "https://console.groq.com/keys", PolicyUrl = "https://console.groq.com/docs/legal/services-agreement",
                 Policy = new[]
                 {

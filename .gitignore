@@ -8,6 +8,8 @@ obj/
 __pycache__/
 # Dữ liệu cá nhân khi chơi: không bao giờ commit
 *.jsonl
+gamedata-*.json
+home-*.json
 *.cfg
 LogOutput.log
 # File của game và bản build

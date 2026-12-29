@@ -35,8 +35,10 @@ namespace VikingCoach.Core.Ai
     {
         const int MaxRows = 14;
         readonly List<CatalogItem> _items;
-        public Catalog(IEnumerable<CatalogItem> items) { _items = items.GroupBy(i => i.Id).Select(g => g.First()).ToList(); }
+        /// <summary>Trùng token thì lấy bản có chỉ số ăn, vì mâm tiệc có hai bản cùng tên.</summary>
+        public Catalog(IEnumerable<CatalogItem> items) { _items = items.GroupBy(i => i.Id).Select(g => g.OrderByDescending(i => i.IsFood).First()).ToList(); }
         public int Count => _items.Count;
+        public IReadOnlyList<CatalogItem> Items => _items;
 
         public CatalogItem Find(string id)
         {

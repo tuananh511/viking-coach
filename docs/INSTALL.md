@@ -51,7 +51,7 @@ Hoặc tải `VikingCoach-manual.zip` rồi giải nén thẳng vào thư mục 
 
 ### 5. Kiểm tra mod đã chạy
 
-Mở game, vào một thế giới. Các bảng hiện trên màn hình. Nhấn **F8** để kéo bảng, **F9** để mở phần AI.
+Mở game, vào một thế giới. Các bảng hiện trên màn hình. Muốn mod tính cả đồ trong rương thì nhận giường ở nhà rồi đứng gần vài giây. Nhấn **F8** để kéo bảng, **F9** để mở phần AI.
 
 ## Cách B: trình quản lý mod
 

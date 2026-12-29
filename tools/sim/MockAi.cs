@@ -11,7 +11,7 @@ using VikingCoach.Core.Ai;
 sealed class MockAi : IDisposable
 {
     readonly HttpListener _listener = new HttpListener();
-    public volatile int DelayMs;
+    public volatile int DelayMs, RetryAfter;
     public readonly string Url;
     public readonly Queue<(int status, string body)> Replies = new Queue<(int, string)>();
     public readonly List<(string path, string auth, string body)> Requests = new List<(string, string, string)>();
@@ -39,6 +39,7 @@ sealed class MockAi : IDisposable
                     Thread.Sleep(DelayMs);
                     var bytes = Encoding.UTF8.GetBytes(r.body);
                     c.Response.StatusCode = r.status;
+                    if (r.status == 429 && RetryAfter > 0) c.Response.Headers["Retry-After"] = RetryAfter.ToString();
                     c.Response.OutputStream.Write(bytes, 0, bytes.Length);
                     c.Response.Close();
                 }

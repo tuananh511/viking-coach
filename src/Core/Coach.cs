@@ -25,7 +25,7 @@ namespace VikingCoach.Core
             Evaluate(s, deaths, style, max, new CoachProfile(), null, "");
 
         /// <summary>Luật có sẵn + hồ sơ lối chơi. habits là thói quen kể từ lần chỉnh hồ sơ gần nhất.</summary>
-        public static List<Tip> Evaluate(PlayerSnapshot s, IReadOnlyList<DeathRecord> deaths, PlayStyle style, int max, CoachProfile profile, Habits habits, string chatKey)
+        public static List<Tip> Evaluate(PlayerSnapshot s, IReadOnlyList<DeathRecord> deaths, PlayStyle style, int max, CoachProfile profile, Habits habits, string chatKey, bool switching = false)
         {
             var tips = new List<Tip>();
             if (s.Dead) return tips;
@@ -47,7 +47,7 @@ namespace VikingCoach.Core
             // Nhắc riêng của người chơi đứng trước các luật chung cùng mức.
             foreach (var r in profile.Reminders.Where(r => r.Matches(s)))
                 tips.Add(new Tip { Key = "custom", Severity = r.Important ? Severity.Critical : Severity.Warning, Message = r.Message });
-            PlanTips(s, profile, habits, chatKey, Add);
+            PlanTips(s, profile, switching ? null : habits, chatKey, Add);
 
             FoodTips(s, FoodPlanner.Resolve(style, s), Add);
 
@@ -108,6 +108,7 @@ namespace VikingCoach.Core
             if (held != null && mine != null && !p.Skills.Contains(held.Skill)) add(Severity.Info, "tip.plan.weapon", held.Name, mine.Name);
 
             // Chơi khác hẳn điều đã nói: có thể người chơi đã đổi ý, nên mời chỉnh lại thay vì nhắc mãi theo hồ sơ cũ.
+            // habits là null khi đang chuyển lối chơi mà chưa có vũ khí mới: lúc đó cầm vũ khí cũ là chuyện bình thường.
             if (habits != null && habits.WeaponSeconds >= DriftMinSeconds && habits.Share(p.Skills) < 0.35f)
                 add(Severity.Info, "tip.plan.drift", p.Name.Length > 0 ? p.Name : Text.Skill(p.Skills[0]), Text.Skill(habits.TopSkill), chatKey);
         }

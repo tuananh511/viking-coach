@@ -39,6 +39,23 @@ Valheim không có API mod chính thức. Bảng này để biết sửa ở đ�
 | Thả chuột (vá) | `GameCamera.UpdateMouseCapture()`; `ZCursor.LockState`, `ZCursor.Show()` | A |
 | Chặn phím (vá) | `PlayerController.TakeInput`, `Player.TakeInput`, `TextInput.IsVisible` | A |
 
+### Gợi ý chế đồ
+
+| Dữ liệu | Thành viên | Mức |
+|---|---|---|
+| Công thức | `ObjectDB.m_recipes`; `Recipe.m_item`, `m_enabled`, `m_craftingStation`, `m_minStationLevel`, `m_resources`, `m_requireOnlyOneIngredient` | A |
+| Nguyên liệu | `Piece.Requirement.m_resItem`, `m_amount`, `m_amountPerLevel`, `m_upgraderResource` (mới ở 1.0) | A |
+| Nướng, xay, ủ | `ZNetScene.instance.m_prefabs`; `CookingStation`, `Smelter`, `Fermenter`: `m_name`, `m_conversion[].m_from`, `m_to`, `m_producedItems` | A |
+| Số người online | `ZNet.instance.GetPlayerList()`, chỉ đếm | A |
+| Boss đã hạ | `ZoneSystem.instance.GetGlobalKeys()` | B |
+| Bàn đã biết | `Player.m_knownStations` | A |
+| Rương | `Container.GetInventory()`, `CheckAccess(long)`, `m_checkGuardStone`, `m_wagon`; `Piece.IsPlacedByPlayer()`; `PrivateArea.CheckAccess(điểm, bán kính, flash, wardCheck)` | A |
+| Giường | `PlayerProfile.HaveCustomSpawnPoint()`, `GetCustomSpawnPoint()` | B |
+| Phiên bản game | `Version.CurrentVersion.m_major`, `m_minor`, `m_patch` | A |
+| Thế giới | `ZNet.instance.GetWorldUID()` | B |
+
+`PrivateArea.CheckAccess` phải gọi với `flash = false`, nếu không ward sẽ nháy sáng. Gọi lỗi thì coi như không có quyền.
+
 ## Thay đổi ở bản 1.0 cần nhớ
 
 - `PlayerProfile.m_playerStats` trước là một object, nay là tập hợp, dữ liệu gốc ở chỉ số `c_RawStats`. Nhiều hướng dẫn cũ sẽ sai. Mod nhận cả hai dạng.

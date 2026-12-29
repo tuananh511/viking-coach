@@ -48,9 +48,12 @@ dotnet run --project tools/sim        # chạy DLL với Unity giả lập, ph�
 | Thêm điều kiện cho nhắc riêng | `Reminder` trong `Profile.cs`: field, `Matches`, `From`, `ToJson`, `When`, rồi `ToolSchema` |
 | Thêm bảng mới | Thêm id vào `PanelBuilder.Ids`, `Build`, `PanelLayout.Defaults` và khóa `panel.<id>` |
 | Đọc thêm dữ liệu game | Thêm vào `stubs/assembly_valheim/FakeGame.cs` trước, rồi `GameReader.cs`, rồi `docs/VALHEIM_API.md` |
+| Game lên bản lớn | Tra lại bảng trong `Knowledge.cs` theo `docs/KNOWLEDGE.md`, rồi mới tăng `Knowledge.GameVersion` |
+| Gợi ý món ăn sai | Như dòng dưới, với `MealPlanner.cs` |
+| Gợi ý chế đồ sai | Đọc `docs/KNOWLEDGE.md`. Sửa `Knowledge.cs` hoặc `GearPlanner.cs`, không chép chỉ số món đồ vào mã |
 | Thêm bên AI | Thêm vào `Providers.cs` (chuẩn OpenAI chat completions) và `docs/AI_PROVIDERS.md` |
 | Thêm công cụ cho agent | `Agent.cs`: khai báo trong `ToolSchema`, xử lý trong `Run`, thêm test với `FakeTools` |
-| Đổi dữ liệu gửi cho AI | `Brief.cs`, chuỗi `ai.sent` trong `Text.cs`, `docs/AI_PROVIDERS.md`, mục quyền riêng tư README |
+| Đổi dữ liệu gửi cho AI | `Brief.cs`, tăng `AiStore.DataVersion` để hỏi lại đồng ý, chuỗi `ai.sent` trong `Text.cs`, `docs/AI_PROVIDERS.md`, mục quyền riêng tư README |
 | Đổi định dạng nhật ký | Tăng `SessionLog.SchemaVersion`, sửa `docs/DATA_FORMAT.md` và `dashboard/index.html` |
 | Dựng lại GIF | Có ffmpeg, `pip install playwright`, `playwright install chromium`, chạy `python tools/sim/render.py` |
 | Dùng thêm Unity API | Thêm vào `stubs/` đúng chữ ký và đúng module của Unity 6000.0, kèm phần thân chạy được để `tools/sim` dùng |
