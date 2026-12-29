@@ -30,7 +30,9 @@ namespace UnityEngine
             if (_cmap == 0) throw new ArgumentException("cmap");
         }
 
-        public static Font CreateDynamicFontFromOSFont(string fontname, int size) => throw new NotSupportedException("Mô phỏng chỉ dùng phông đi kèm.");
+        public static Font CreateDynamicFontFromOSFont(string fontname, int size) => new Font(FakePath);
+        /// <summary>File thay cho phông hệ thống trong mô phỏng.</summary>
+        public static string FakePath = "src/Plugin/Fonts/BeVietnamPro-Medium.ttf";
         public bool dynamic => true;
         public void RequestCharactersInTexture(string characters, int size) { }
         public bool GetCharacterInfo(char ch, out CharacterInfo info, int size) { info = new CharacterInfo { advance = (int)FakeWidth(ch.ToString(), size) }; return Glyph(ch) != 0; }

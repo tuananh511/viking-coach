@@ -14,7 +14,7 @@ namespace VikingCoach
     {
         // Đổi Guid sẽ đổi tên file config và làm người dùng mất cài đặt cũ.
         public const string Guid = "vikingcoach.client";
-        public const string Version = "0.7.0";
+        public const string Version = "0.7.1";
 
         const float VitalsInterval = 0.1f, PlanInterval = 10f, NearBed = 20f;
 
@@ -76,7 +76,7 @@ namespace VikingCoach
             VikingCoach.Core.Text.Language = _language.Value;
             _language.SettingChanged += (s, e) => VikingCoach.Core.Text.Language = _language.Value;
 
-            var ui = new Ui(Config, new HudFonts(Path.Combine(Paths.CachePath, "VikingCoach"), Logger));
+            var ui = new Ui(Config, new HudFonts(Logger));
             _hud = new Hud(Config, ui);
             _store = new AiStore(AiStore.DefaultDir);
             _chat = new ChatWindow(Config, ui, _store, new Tools(this), new[] { _team, _rounds }, () => _meals?.People ?? 1, id => _catalog?.Find(id)?.Name ?? _reader.Localize("$item_" + id));

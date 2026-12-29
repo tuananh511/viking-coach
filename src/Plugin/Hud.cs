@@ -187,7 +187,7 @@ namespace VikingCoach
             }
 
             // Chừa đúng bề rộng chữ bên phải để tên món dài bị cắt thay vì đè lên số.
-            var rightW = r.Right.Length > 0 ? _ui.BodyRight.CalcSize(new GUIContent(r.Right)).x + 8 * u : 0;
+            var rightW = r.Right.Length > 0 ? Ui.Width(r.Right, _ui.BodyRight) + 8 * u : 0;
             var urgent = r.Tone == Tone.Critical || r.Tone == Tone.Warning;
             Label(new Rect(x, y, inner - rightW, Px(LineH * u)), r.Left, _ui.Body, Fade(r.HasIcon && r.Right.Length > 0 ? Ink : Dim, alpha));
             if (rightW > 0) Label(new Rect(x, y, inner, Px(LineH * u)), r.Right, _ui.BodyRight, urgent ? tone : Fade(Ink, alpha));
@@ -213,7 +213,7 @@ namespace VikingCoach
 
         float RowHeight(Row r, float inner, float u)
         {
-            if (r.Tip) return Px(Mathf.Max(LineH * u, _ui.Wrap.CalcHeight(new GUIContent(r.Left), inner - Px(12 * u))) + 7 * u);
+            if (r.Tip) return Px(Mathf.Max(LineH * u, Ui.Height(r.Left, inner - Px(12 * u), _ui.Wrap)) + 7 * u);
             return Px((r.HasIcon ? IconRowH : r.Bar >= 0 ? BarRowH : LineH + 3) * u);
         }
 

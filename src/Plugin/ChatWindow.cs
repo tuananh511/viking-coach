@@ -279,7 +279,7 @@ namespace VikingCoach
         /// <summary>Nút canh phải, trả về mép trái để đặt nút kế tiếp.</summary>
         float Button(string text, float right, float y, Action click)
         {
-            float u = _ui.Unit, w = Px(_ui.Small.CalcSize(new GUIContent(text)).x + 16 * u);
+            float u = _ui.Unit, w = Px(Ui.Width(text, _ui.Small) + 16 * u);
             Button(new Rect(right - w, y, w, Px(22 * u)), text, click, false);
             return right - w - Px(6 * u);
         }
@@ -288,8 +288,7 @@ namespace VikingCoach
         {
             var hot = r.Contains(Mouse);
             Box(r, primary ? Fade(Gold, hot ? 1f : 0.88f) : new Color(1, 1, 1, hot ? 0.18f : 0.09f), 5 * _ui.Unit);
-            GUI.color = TextColor(primary ? Dark : Ink);
-            GUI.Label(r, text, primary ? _ui.Center : _ui.SmallCenter);
+            Plain(r, text, primary ? _ui.Center : _ui.SmallCenter, primary ? Dark : Ink);
             _clicks.Add(new KeyValuePair<Rect, Action>(r, click));
         }
 
@@ -309,7 +308,7 @@ namespace VikingCoach
 
         float Badge(Training t, string label, float right, float y)
         {
-            float u = _ui.Unit, w = Px(_ui.Small.CalcSize(new GUIContent(label)).x + 14 * u);
+            float u = _ui.Unit, w = Px(Ui.Width(label, _ui.Small) + 14 * u);
             var r = new Rect(right - w, y, w, Px(20 * u));
             Box(r, Fade(TrainingColor(t), 0.18f), 5 * u);
             Label(r, label, _ui.SmallCenter, TrainingColor(t));
@@ -330,7 +329,7 @@ namespace VikingCoach
             if (!_heights.TryGetValue(key, out var h))
             {
                 if (_heights.Count > 300) _heights.Clear();
-                _heights[key] = h = Px(style.CalcHeight(new GUIContent(text), w) + 1);
+                _heights[key] = h = Px(Ui.Height(text, w, style) + 1);
             }
             return h;
         }
@@ -386,7 +385,7 @@ namespace VikingCoach
                     Label(new Rect(x, nav, left - x - Px(4 * u), Px(22 * u)), Core.Text.Get("ai.models.range", _modelFirst + 1, Math.Min(shown.Count, _modelFirst + visible), shown.Count), _ui.SmallRight, Dim);
                 }
                 var back = Core.Text.Get("ai.btn.back");
-                Button(back, x + Px(_ui.Small.CalcSize(new GUIContent(back)).x + 16 * u), nav, () => { _models = null; _notice = ""; });
+                Button(back, x + Px(Ui.Width(back, _ui.Small) + 16 * u), nav, () => { _models = null; _notice = ""; });
             }
             else
             {
@@ -407,7 +406,7 @@ namespace VikingCoach
                 if (Current.Id == "openrouter")
                 {
                     var text = Core.Text.Get(_noRetention.Value ? "ai.zdr.on" : "ai.zdr.off");
-                    Button(text, x + Px(_ui.Small.CalcSize(new GUIContent(text)).x + 16 * u), y, () => _noRetention.Value = !_noRetention.Value);
+                    Button(text, x + Px(Ui.Width(text, _ui.Small) + 16 * u), y, () => _noRetention.Value = !_noRetention.Value);
                     y += Px(28 * u);
                 }
                 var note = _notice.Length > 0 ? _notice : Current.MayCost(_modelDraft.Trim()) ? Core.Text.Get("ai.models.paid") : Current.PolicyUrl.Length > 0 && Current.Training != Training.Local ? Core.Text.Get("ai.checked", Current.Checked) : "";
@@ -462,13 +461,13 @@ namespace VikingCoach
                         if (l == lastChange && _store.CanUndo)
                         {
                             var label = Core.Text.Get("ai.btn.undo");
-                            var bw = Px(_ui.Small.CalcSize(new GUIContent(label)).x + 16 * u);
+                            var bw = Px(Ui.Width(label, _ui.Small) + 16 * u);
                             InnerButton(view, new Rect(w - bw - Px(10 * u), cy + Px(5 * u), bw, Px(21 * u)), label, () => { _store.Undo(); Agent.Lines.Add(new ChatLine { IsChange = true, Message = Core.Text.Get("ai.undone") }); }, false);
                         }
                     }
                     else if (l.FromUser)
                     {
-                        var bw = Mathf.Min(BubbleWidth(w), Px(_ui.Body.CalcSize(new GUIContent(l.Message)).x + 2 * padX + 2));
+                        var bw = Mathf.Min(BubbleWidth(w), Px(Ui.Width(l.Message, _ui.Body) + 2 * padX + 2));
                         Box(new Rect(w - bw, cy, bw, h), Fade(Gold, 0.17f), 8 * u);
                         Label(new Rect(w - bw + padX, cy + padY, bw - 2 * padX, h - 2 * padY), l.Message, _ui.Wrap, Ink);
                     }
@@ -482,7 +481,7 @@ namespace VikingCoach
                             foreach (var what in l.Fixes)
                             {
                                 var label = Core.Text.Get("fix." + what);
-                                var local = new Rect(fx, cy + h - Px(30 * u), Px(_ui.Small.CalcSize(new GUIContent(label)).x + 20 * u), Px(24 * u));
+                                var local = new Rect(fx, cy + h - Px(30 * u), Px(Ui.Width(label, _ui.Small) + 20 * u), Px(24 * u));
                                 InnerButton(view, local, label, () => Fix(what), what == l.Fixes[0]);
                                 fx += local.width + Px(8 * u);
                             }
@@ -551,8 +550,7 @@ namespace VikingCoach
             var onScreen = new Rect(view.x + local.x, view.y + local.y, local.width, local.height);
             var hot = onScreen.Contains(Mouse);
             Box(local, primary ? Fade(Gold, hot ? 1f : 0.88f) : new Color(1, 1, 1, hot ? 0.2f : 0.1f), 5 * _ui.Unit);
-            GUI.color = TextColor(primary ? Dark : Ink);
-            GUI.Label(local, label, _ui.SmallCenter);
+            Plain(local, label, _ui.SmallCenter, primary ? Dark : Ink);
             if (view.Contains(new Vector2(onScreen.x, onScreen.y))) _clicks.Add(new KeyValuePair<Rect, Action>(onScreen, click));
         }
 
@@ -563,7 +561,7 @@ namespace VikingCoach
             var u = _ui.Unit;
             if (l.IsChange) return Px(28 * u) + Height(l.Message, w - 2 * padX - Px(4 * u), _ui.SmallWrap) + Px(9 * u);
             if (!l.FromUser) return Height(l.Message, w - padX - Px(4 * u), _ui.Wrap) + padY + (HasFixes(l) ? Px(36 * u) : 0);
-            var bw = Mathf.Min(BubbleWidth(w), Px(_ui.Body.CalcSize(new GUIContent(l.Message)).x + 2 * padX + 2));
+            var bw = Mathf.Min(BubbleWidth(w), Px(Ui.Width(l.Message, _ui.Body) + 2 * padX + 2));
             return Height(l.Message, bw - 2 * padX, _ui.Wrap) + 2 * padY;
         }
 

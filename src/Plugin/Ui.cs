@@ -14,6 +14,7 @@ namespace VikingCoach
         readonly ConfigEntry<string> _font;
         readonly HudFonts _fonts;
         int _fontSize;
+        bool _fontsRead;
 
         public GUIStyle Title, Body, BodyRight, Small, SmallRight, Wrap, Center, Tiny, SmallWrap, SmallCenter, Input;
 
@@ -46,7 +47,12 @@ namespace VikingCoach
         }
 
         /// <summary>Gọi đầu mỗi lần vẽ, bên trong OnGUI.</summary>
-        public void Begin() => EnsureStyles((int)Mathf.Max(10, Mathf.RoundToInt(14 * Unit)));
+        public void Begin()
+        {
+            if (!_fontsRead) { _fontsRead = true; _painter = _fonts.Painter(_font.Value); }
+            _painter?.NextFrame();
+            EnsureStyles((int)Mathf.Max(10, Mathf.RoundToInt(14 * Unit)));
+        }
 
         // ---------- vẽ cơ bản ----------
 
@@ -64,14 +70,31 @@ namespace VikingCoach
 
         public static Color Fade(Color c, float a) => new Color(c.r, c.g, c.b, c.a * a);
 
-        public static void Label(Rect r, string text, GUIStyle style, Color c)
+        // Tĩnh vì Label được gọi khắp nơi; mỗi game chỉ có một Ui.
+        static TextPainter _painter;
+        static GUIStyle _titleStyle;
+
+        static bool Own(string text, GUIStyle style) => _painter != null && _painter.Covers(text, ReferenceEquals(style, _titleStyle));
+
+        /// <summary>Bề rộng một dòng chữ.</summary>
+        public static float Width(string text, GUIStyle style) => Own(text, style) ? _painter.Width(text, style.fontSize, ReferenceEquals(style, _titleStyle)) : style.CalcSize(new GUIContent(text)).x;
+        /// <summary>Chiều cao khi xuống dòng trong bề rộng cho trước.</summary>
+        public static float Height(string text, float width, GUIStyle style) => Own(text, style) ? _painter.Height(text, width, style.fontSize, ReferenceEquals(style, _titleStyle)) : style.CalcHeight(new GUIContent(text), width);
+
+        /// <summary>Chữ không có bóng, cho nút bấm.</summary>
+        public static void Plain(Rect r, string text, GUIStyle style, Color c)
         {
             if (text.Length == 0) return;
-            // Bóng mờ để chữ còn đọc được trên nền tuyết hay khi giảm độ đậm của bảng.
-            GUI.color = new Color(0, 0, 0, 0.55f * c.a);
-            GUI.Label(new Rect(r.x + 1, r.y + 1, r.width, r.height), text, style);
+            if (Own(text, style)) { _painter.Draw(r, text, style.fontSize, style.alignment, style.wordWrap, ReferenceEquals(style, _titleStyle), c); return; }
             GUI.color = TextColor(c);
             GUI.Label(r, text, style);
+        }
+
+        public static void Label(Rect r, string text, GUIStyle style, Color c)
+        {
+            // Bóng mờ để chữ còn đọc được trên nền tuyết hay khi giảm độ đậm của bảng.
+            Plain(new Rect(r.x + 1, r.y + 1, r.width, r.height), text, style, new Color(0, 0, 0, 0.55f * c.a));
+            Plain(r, text, style, c);
         }
 
         public static void Box(Rect r, Color c, float radius)
@@ -96,15 +119,16 @@ namespace VikingCoach
         {
             if (Body != null && _fontSize == size) return;
             _fontSize = size;
+            _painter?.Clear();
             // Style chỉ tạo được trong OnGUI. Màu chữ để trắng, tô qua GUI.color.
-            var body = _fonts.Body(_font.Value, size);
+            var body = HudFonts.System(_font.Value, size);
             GUIStyle Style(Font font, float scale, TextAnchor anchor, bool wrap = false)
             {
                 var s = new GUIStyle { font = font, fontSize = Mathf.RoundToInt(size * scale), alignment = anchor, wordWrap = wrap, richText = false, clipping = TextClipping.Clip };
                 s.normal.textColor = Color.white;
                 return s;
             }
-            Title = Style(_fonts.Title(_font.Value, size), 1.3f, TextAnchor.MiddleLeft);
+            Title = _titleStyle = Style(body, 1.3f, TextAnchor.MiddleLeft);
             Body = Style(body, 1f, TextAnchor.MiddleLeft);
             BodyRight = Style(body, 1f, TextAnchor.MiddleRight);
             Small = Style(body, 0.88f, TextAnchor.MiddleLeft);

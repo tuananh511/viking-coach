@@ -10,6 +10,8 @@ namespace UnityEngine
     public class Object
     {
         public string name { get; set; } = "";
+        public HideFlags hideFlags { get; set; }
+        public static void Destroy(Object obj) { if (obj is Texture2D) Texture2D.FakeAlive--; }
         public static readonly System.Collections.Generic.List<Object> FakeAll = new System.Collections.Generic.List<Object>();
         public static Object[] FindObjectsByType(Type type, FindObjectsSortMode sortMode) => FakeAll.FindAll(o => type.IsInstanceOfType(o)).ToArray();
         public static bool operator ==(Object a, Object b) => ReferenceEquals(a, b);
@@ -29,11 +31,25 @@ namespace UnityEngine
     }
     public class Behaviour : Component { }
     public class MonoBehaviour : Behaviour { }
-    public class Texture : Object { public virtual int width { get; set; } = 1; public virtual int height { get; set; } = 1; }
-    public sealed class Texture2D : Texture { public static Texture2D whiteTexture { get; } = new Texture2D(); }
+    public class Texture : Object { public FilterMode filterMode { get; set; } public TextureWrapMode wrapMode { get; set; } public virtual int width { get; set; } = 1; public virtual int height { get; set; } = 1; }
+    public enum TextureFormat { RGBA32 = 4 }
+    public enum FilterMode { Point, Bilinear }
+    public enum TextureWrapMode { Repeat, Clamp }
+    [Flags] public enum HideFlags { None = 0, HideAndDontSave = 61 }
+    public struct Color32 { public byte r, g, b, a; public Color32(byte r, byte g, byte b, byte a) { this.r = r; this.g = g; this.b = b; this.a = a; } }
+    public sealed class Texture2D : Texture
+    {
+        public static int FakeAlive;
+        public Color32[] FakePixels;
+        public Texture2D(int width, int height) { this.width = width; this.height = height; }
+        public Texture2D(int width, int height, TextureFormat textureFormat, bool mipChain) : this(width, height) { FakeAlive++; }
+        public static Texture2D whiteTexture { get; } = new Texture2D(1, 1);
+        public void SetPixels32(Color32[] colors) { if (colors.Length != width * height) throw new ArgumentException("SetPixels32"); FakePixels = colors; }
+        public void Apply(bool updateMipmaps, bool makeNoLongerReadable) { }
+    }
     public sealed class Sprite : Object
     {
-        public Sprite(string fakeName) { texture = new Texture2D { name = fakeName }; }
+        public Sprite(string fakeName) { texture = new Texture2D(1, 1) { name = fakeName }; }
         public Texture2D texture { get; }
         public Rect textureRect => new Rect(0, 0, 1, 1);
     }
@@ -42,6 +58,7 @@ namespace UnityEngine
         public static float Max(float a, float b) => Math.Max(a, b);
         public static float Min(float a, float b) => Math.Min(a, b);
         public static float Clamp01(float v) => Math.Max(0, Math.Min(1, v));
+        public static int CeilToInt(float v) => (int)Math.Ceiling(v);
         public static int RoundToInt(float v) => (int)Math.Round(v);
     }
     public struct Vector2 { public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; } }

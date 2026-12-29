@@ -56,8 +56,19 @@ namespace UnityEngine
         public static void BeginGroup(Rect p) => FakeCommands.Add(new object[] { "group", p.x, p.y, p.width, p.height });
         public static void EndGroup() => FakeCommands.Add(new object[] { "end" });
 
-        public static void DrawTexture(Rect p, Texture image, ScaleMode scaleMode, bool alphaBlend, float imageAspect, Color c, float borderWidth, float borderRadius) =>
+        public static void DrawTexture(Rect p, Texture image, ScaleMode scaleMode, bool alphaBlend, float imageAspect, Color c, float borderWidth, float borderRadius)
+        {
+            // Ảnh chữ do TextPainter dựng: ghi lại như lệnh chữ, để phép thử đọc được nội dung.
+            var tag = image.name.Split(new[] { '|' }, 5);
+            if (tag.Length == 5 && tag[0] == "vc-text")
+            {
+                var cmd = new List<object> { "text", p.x + 2, p.y + int.Parse(tag[3]), p.width - 4, p.height - 2 * int.Parse(tag[3]), c.r, c.g, c.b, c.a, tag[1] == "title" ? "AlegreyaSC-Bold" : "BeVietnamPro-Medium", int.Parse(tag[2]), "UpperLeft" };
+                cmd.AddRange(tag[4].Split('\n'));
+                FakeCommands.Add(cmd.ToArray());
+                return;
+            }
             FakeCommands.Add(new object[] { "box", p.x, p.y, p.width, p.height, c.r, c.g, c.b, c.a, borderWidth, borderRadius });
+        }
 
         public static void DrawTextureWithTexCoords(Rect p, Texture image, Rect texCoords) =>
             FakeCommands.Add(new object[] { "icon", p.x, p.y, p.width, p.height, image.name, color.a });

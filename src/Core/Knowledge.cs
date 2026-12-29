@@ -35,13 +35,13 @@ namespace VikingCoach.Core
         static readonly string[] Materials =
         {
             "wood stone flint deerhide leatherscraps resin feathers dandelion hardantler trophy_deer",
-            "bronze copper tin trollhide bjornhide bjornpaw trophy_bjorn surtlingcore finewood roundlog bonefragments ancientseed blueberries trophy_skeleton trophy_greydwarfshaman",
-            "iron elderbark root chain guck ooze bloodclot witheredbone trophy_draugrelite trophy_leech",
+            "bronze copper tin trollhide bjornhide bjornpaw trophy_bjorn surtlingcore finewood roundlog bonefragments ancientseed blueberries trophy_skeleton trophy_greydwarfshaman trophy_troll amberpearl",
+            "iron elderbark root chain guck ooze bloodclot witheredbone trophy_draugrelite trophy_leech trophy_blob",
             "silver wolfpelt wolffang wolfhairbundle wolfclaw freezegland crystal trophy_hatchling trophy_wolf trophy_cultist trophy_fenring trophy_sgolem",
-            "blackmetal linenthread loxpelt needle tar UndeadBjornRibcage trophy_bjorn_undead trophy_lox trophy_goblinbrute",
+            "blackmetal linenthread loxpelt needle tar UndeadBjornRibcage trophy_bjorn_undead trophy_lox trophy_goblinbrute trophy_growth",
             "eitr carapace scalehide mandible yggdrasilwood sap bilebag wisp trophy_gjall trophy_seeker",
             "flametal askhide askbladder charredbone blackwood morgensinew morgenheart gemstone_red gemstone_green gemstone_blue sulfurstone proustitepowder celestialfeather fiddleheadfern bonemawtooth trophy_morgen trophy_fallenvalkyrie",
-            "gold frostwood moosehide moosesinew sealhide nornthread elakinghairbundle moleclaws barkabranch orbthunderblood orbfrostfire crownjewel trophy_moose trophy_jotunwitch",
+            "gold frostwood moosehide moosesinew sealhide nornthread elakinghairbundle moleclaws barkabranch orbthunderblood orbfrostfire leatherstraps ice ooze_mork trophy_blob_morkhalla trophy_moose trophy_jotunwitch",
         };
 
         static readonly Dictionary<string, int> MaterialStage = Materials.SelectMany((line, i) => line.Split(' ').Select(m => new { m, i }))
@@ -55,7 +55,7 @@ namespace VikingCoach.Core
         /// <summary>Mỗi dòng: nguồn, rồi "token:bậc". Tách khỏi Materials để việc lỡ nhặt một cây rau không đẩy tiến trình của nhóm lên.</summary>
         static readonly Dictionary<Source, string> Ingredients = new Dictionary<Source, string>
         {
-            [Source.Farm] = "carrot:1 turnip:2 onion:3 barley:4 jotunpuffs:5 magecap:5 vineberry:6 kale:7 oat:7 poteitr:7",
+            [Source.Farm] = "carrot:1 turnip:2 onion:3 barley:4 jotunpuffs:5 magecap:5 vineberry:6 kale:7 oat:7 oatseeds:7 poteitr:7",
             [Source.Wild] = "raspberries:0 mushroomcommon:0 dandelion:0 boar_meat:0 deer_meat:0 necktail:0 blueberries:1 mushroomyellow:1 thistle:1 bjorn_meat:1 greydwarfeye:1 entrails:2 bloodbag:2 ooze:2 bloodclot:2 wolf_meat:3 freezegland:3 "
                 + "cloudberries:4 loxmeat:4 royaljelly:5 sap:5 hare_meat:5 bug_meat:5 fiddleheadfern:6 smokepuff:6 asksvin_meat:6 volture_meat:6 voltureegg:6 bonemawmeat:6 lingonberries:7 moose_meat:7 blubber:7 ice:7 glowworm:7 mushroomblue:1 pukeberries:1",
             [Source.Keep] = "honey:0 chicken_egg:4 chicken_meat:4",

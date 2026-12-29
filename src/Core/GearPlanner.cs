@@ -78,6 +78,7 @@ namespace VikingCoach.Core
             var held = s.Items.FirstOrDefault(i => i.Equipped && i.IsWeapon);
             var style = profile.FoodStyle != PlayStyle.Auto ? profile.FoodStyle : profile.Skills.Any(k => Magic.Contains(k)) ? PlayStyle.Mage : configured;
             plan.Style = FoodPlanner.Resolve(style, s);
+            var magic = plan.Style == PlayStyle.Mage;
             plan.Skills = profile.Skills.Count > 0 ? profile.Skills : style == PlayStyle.Mage ? Magic.ToList() : held != null ? new List<string> { held.Skill } : new List<string>();
             plan.MissingResist = MissingResist(s, world, catalog, plan.Stage);
 
@@ -102,8 +103,14 @@ namespace VikingCoach.Core
             }
 
             // Vượt quá chỗ nhóm đang đứng thì không gợi ý, trừ khi người chơi đã mở được công thức.
-            bool Reachable(CatalogItem i, CraftRecipe r) => world.Known.Contains(i.Id) || (r.Stage >= 0 && r.Stage <= plan.Stage);
+            // Vật liệu bảng viết tay chưa biết thì cũng coi là ngoài tầm cho tới khi người chơi tự nhặt được.
+            bool InReach(Need n) => n.Amount <= 0 || world.Known.Contains(n.Id) || (Knowledge.StageOfIngredient(Brief.Token(n.Id)) is int t && t >= 0 && t <= plan.Stage);
+            bool Reachable(CatalogItem i, CraftRecipe r) => world.Known.Contains(i.Id) || (r.Stage >= 0 && r.Stage <= plan.Stage && r.Needs.All(InReach));
             var ideas = new List<GearIdea>();
+
+            // Muốn chơi phép mà nhóm chưa tới vùng có gậy phép thì chọn giáp như lối cân bằng, vì lúc này vẫn phải đánh tay.
+            var staffs = made.Where(x => x.item.Skill == "ElementalMagic" && x.r.Stage >= 0).Select(x => x.r.Stage).ToList();
+            var armorStyle = magic && staffs.Count > 0 && staffs.Min() > plan.Stage ? PlayStyle.Balanced : plan.Style;
 
             var need2 = Knowledge.Stages[plan.Stage].Resist;
             var resisted = need2.Length == 0 || s.Items.Where(i => i.Equipped).Any(i => Resists(catalog.Find(i.Id), need2));
@@ -114,10 +121,10 @@ namespace VikingCoach.Core
                 float Bonus(CatalogItem i) => i != null && !resisted && Resists(i, need2) ? ResistBonus : 0;
                 // Món người chơi đã nhắm thì so theo đúng ý họ, không xúi đổi sang món khác.
                 if (worn != null && profile.Targets(worn.Id)) { AddUpgrade(worn, wornItem); continue; }
-                var now = worn == null ? 0 : ArmorScore(plan.Style, worn.Armor, wornItem?.Move ?? 0, wornItem?.EitrRegen ?? 0) + Bonus(wornItem);
+                var now = worn == null ? 0 : ArmorScore(armorStyle, worn.Armor, wornItem?.Move ?? 0, wornItem?.EitrRegen ?? 0) + Bonus(wornItem);
                 foreach (var x in made.Where(x => x.item.Type == slot && x.item.Id != worn?.Id && !bag.Contains(x.item.Id) && Reachable(x.item, x.r)))
                 {
-                    var gain = ArmorScore(plan.Style, x.item.Armor, x.item.Move, x.item.EitrRegen) + Bonus(x.item) - now;
+                    var gain = ArmorScore(armorStyle, x.item.Armor, x.item.Move, x.item.EitrRegen) + Bonus(x.item) - now;
                     if (gain >= MinArmorGain || profile.Targets(x.item.Id)) ideas.Add(Idea(x.item, x.r, 1, gain, worn?.Name ?? ""));
                 }
                 AddUpgrade(worn, wornItem);
@@ -135,12 +142,14 @@ namespace VikingCoach.Core
             var best = own.OrderByDescending(i => i.Equipped).ThenByDescending(i => catalog.Find(i.Id)?.TotalDamage ?? 0).FirstOrDefault();
             var bestItem = best == null ? null : catalog.Find(best.Id);
             var power = bestItem?.TotalDamage ?? 0;
+            var bestStage = made.FirstOrDefault(x => x.item == bestItem)?.r.Stage ?? -1;
             foreach (var x in arsenal.Where(x => !bag.Contains(x.item.Id) && Reachable(x.item, x.r)))
             {
                 // Cùng skill nhưng khác kiểu cầm (kiếm một tay với đại kiếm) thì sát thương không so thẳng được.
                 if (best != null && x.item.Skill == best.Skill && x.item.Type != best.Type && !profile.Targets(x.item.Id)) continue;
                 if (best != null && x.item.Skill != best.Skill) { if (!profile.Targets(x.item.Id)) continue; }
-                var gain = power <= 0 ? 1 : x.item.TotalDamage / power - 1;
+                // Sát thương ghi trên gậy phép là của từng viên đạn, từ 24 tới 240, nên không so được; xét theo bậc.
+                var gain = power <= 0 ? 1 : Magic.Contains(x.item.Skill) ? (x.r.Stage > bestStage ? 0.3f : 0) : x.item.TotalDamage / power - 1;
                 if (gain >= MinWeaponGain || profile.Targets(x.item.Id)) ideas.Add(Idea(x.item, x.r, 1, gain * 20 + (plan.Switching ? 100 + x.item.TotalDamage / 100 : 0), best?.Name ?? ""));
             }
             AddUpgrade(best, bestItem);
@@ -151,7 +160,7 @@ namespace VikingCoach.Core
                 var r = made.FirstOrDefault(x => x.item == item)?.r;
                 if (r == null || r.Needs.All(n => n.PerLevel <= 0)) return;
                 // Nâng cấp ít điểm hơn chế món mới, nhưng thường rẻ và làm được ngay.
-                var gain = item.IsWeapon ? 1.5f : 0.75f * (ArmorScore(plan.Style, item.ArmorPerLevel, 0, 0) - ArmorScore(plan.Style, 0, 0, 0));
+                var gain = item.IsWeapon ? 1.5f : 0.75f * (ArmorScore(armorStyle, item.ArmorPerLevel, 0, 0) - ArmorScore(armorStyle, 0, 0, 0));
                 ideas.Add(Idea(item, r, worn.Quality + 1, gain, worn.Name));
             }
 

@@ -2,6 +2,17 @@
 
 Phiên bản theo [SemVer](https://semver.org/lang/vi/).
 
+## 0.7.1 - 2026-12-29
+
+Sửa theo log và dữ liệu lấy từ game 1.0.21 thật.
+
+- Hai phông đi kèm nay hiện đúng. Unity trong game không nạp được phông từ file, nên mod tự dựng chữ (`TrueType.cs`, `TextPainter.cs`).
+- Không còn khuyên ăn thịt sống, bột bánh hay bánh chưa nướng.
+- Gậy phép so theo bậc thay vì sát thương từng viên đạn.
+- Lối phép khi nhóm chưa tới Mistlands: chọn giáp như lối cân bằng.
+- Món cần vật liệu mod chưa rõ nguồn thì chỉ gợi ý sau khi người chơi đã nhặt được vật liệu đó.
+- Bổ sung vật liệu còn thiếu. Lệnh soi dữ liệu in thêm đồ nên chế ở từng vùng.
+
 ## 0.7.0 - 2026-12-29
 
 Chưa chạy thử trong game.

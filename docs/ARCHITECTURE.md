@@ -35,8 +35,9 @@ Người chơi ──> ChatWindow ──> Agent ──> AiClient ──> API đ�
 | `src/Plugin/AiClient.cs` | Gọi HTTP trên luồng phụ. Nơi duy nhất dùng mạng | .NET |
 | `src/Plugin/AiStore.cs` | Key, sự đồng ý, hồ sơ lối chơi | File hệ thống |
 | `src/Core/Knowledge.cs`, `World.cs`, `GearPlanner.cs`, `MealPlanner.cs`, `GameData.cs` | Gợi ý chế đồ và nấu ăn, xuất dữ liệu game: bảng kiến thức, công thức và tiến trình, chấm điểm. Xem `docs/KNOWLEDGE.md` | Không |
+| `src/Core/TrueType.cs`, `src/Plugin/TextPainter.cs`, `HudFonts.cs` | Đọc file phông, dựng chữ thành ảnh, giữ lại dùng tiếp. Mọi chữ đi qua `Ui.Label` hoặc `Ui.Plain`, đo bằng `Ui.Width`, `Ui.Height` | Unity (trừ `TrueType`) |
 | `src/Plugin/InputBlock.cs` | Chặn phím game khi đang gõ | Harmony |
-| `src/Plugin/HudFonts.cs`, `Fonts/` | Phông nhúng trong DLL, chép ra `BepInEx/cache/VikingCoach` rồi nạp | Unity |
+| `src/Plugin/HudFonts.cs`, `Fonts/` | Phông và giấy phép OFL, nhúng trong DLL. Chỉ ô nhập và chữ phông không có (Trung, Nhật...) dùng phông hệ thống | Unity |
 | `stubs/` | Unity và Valheim giả: để biên dịch và để chạy mô phỏng. Không bao giờ cài vào game | |
 | `tests/` | Test runner cho Core | .NET 8 |
 | `tools/sim/` | Chạy DLL thật với `stubs/`: kiểm tra nhanh và dựng `docs/demo.gif` | .NET 8; riêng GIF cần Python, Playwright, ffmpeg |

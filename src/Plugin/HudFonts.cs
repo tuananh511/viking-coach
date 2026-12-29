@@ -3,62 +3,46 @@ using System.IO;
 using System.Reflection;
 using BepInEx.Logging;
 using UnityEngine;
+using VikingCoach.Core;
 
 namespace VikingCoach
 {
     /// <summary>
-    /// Phông đi kèm DLL. Unity chỉ nạp phông từ đường dẫn nên phải chép ra thư mục cache trước.
-    /// Thứ tự dự phòng: phông người dùng chọn, phông đi kèm, Segoe UI, phông mặc định của Unity.
+    /// Hai phông nhúng trong DLL được TextPainter tự vẽ. Unity chỉ cần một phông hệ thống cho ô nhập và cho chữ mà phông đi kèm không có.
     /// </summary>
     public sealed class HudFonts
     {
-        readonly string _dir;
         readonly ManualLogSource _log;
-        Font _body, _title;
+        public HudFonts(ManualLogSource log) { _log = log; }
 
-        public HudFonts(string cacheDir, ManualLogSource log) { _dir = cacheDir; _log = log; }
+        public static Font System(string userFont, int size) => Font.CreateDynamicFontFromOSFont(userFont.Length > 0 ? userFont : "Segoe UI", size);
 
-        public Font Body(string userFont, int size) =>
-            _body ?? (_body = userFont.Length > 0 ? Font.CreateDynamicFontFromOSFont(userFont, size) : Bundled("BeVietnamPro-Medium.ttf", size));
-
-        public Font Title(string userFont, int size) =>
-            _title ?? (_title = userFont.Length > 0 ? Font.CreateDynamicFontFromOSFont(userFont, size) : Bundled("AlegreyaSC-Bold.ttf", size));
-
-        Font Bundled(string name, int size)
+        /// <summary>null nếu người dùng chọn phông riêng hoặc phông đi kèm hỏng; khi đó mọi chữ do Unity vẽ.</summary>
+        public TextPainter Painter(string userFont)
         {
+            if (userFont.Length > 0) return null;
             try
             {
-                // Giấy phép OFL yêu cầu đi kèm phông.
-                Extract("OFL-BeVietnamPro.txt");
-                Extract("OFL-Alegreya.txt");
-                var font = new Font(Extract(name));
-                // Nạp hỏng thì Unity trả về phông rỗng chứ không báo lỗi. HasCharacter có thể sai với phông nạp từ file,
-                // nên thử dựng thật một chữ có dấu rồi xem nó có bề rộng không.
-                const char probe = '\u1ebf';
-                font.RequestCharactersInTexture(probe.ToString(), size);
-                var drawn = font.GetCharacterInfo(probe, out var info, size) && info.advance > 0;
-                _log.LogInfo("Bundled font " + name + ": has " + font.HasCharacter(probe) + ", advance " + (drawn ? info.advance : 0) + ", dynamic " + font.dynamic);
-                if (drawn) return font;
-                _log.LogWarning("Bundled font " + name + " did not load, using a system font.");
+                var painter = new TextPainter(Load("BeVietnamPro-Medium.ttf"), Load("AlegreyaSC-Bold.ttf"));
+                _log.LogInfo("Bundled fonts ready.");
+                return painter;
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            catch (Exception e) when (e is IOException || e is FormatException || e is IndexOutOfRangeException)
             {
-                _log.LogWarning("Bundled font " + name + " unavailable (" + e.GetType().Name + "), using a system font.");
+                _log.LogWarning("Bundled fonts unavailable (" + e.GetType().Name + "), using a system font.");
+                return null;
             }
-            return Font.CreateDynamicFontFromOSFont("Segoe UI", size);
         }
 
-        string Extract(string name)
+        static TrueType Load(string name)
         {
-            var path = Path.Combine(_dir, name);
             using (var src = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+            using (var copy = new MemoryStream())
             {
                 if (src == null) throw new IOException("missing resource " + name);
-                if (File.Exists(path) && new FileInfo(path).Length == src.Length) return path;
-                Directory.CreateDirectory(_dir);
-                using (var dst = File.Create(path)) src.CopyTo(dst);
+                src.CopyTo(copy);
+                return new TrueType(copy.ToArray());
             }
-            return path;
         }
     }
 }

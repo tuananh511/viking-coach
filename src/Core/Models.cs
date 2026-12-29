@@ -48,7 +48,8 @@ namespace VikingCoach.Core
         public float FoodHealth, FoodStamina, FoodEitr, FoodBurnTime;
 
         public float DurabilityFraction => !UsesDurability || MaxDurability <= 0 ? 1f : Durability / MaxDurability;
-        public bool IsFood => FoodBurnTime > 0 && (FoodHealth > 0 || FoodStamina > 0 || FoodEitr > 0);
+        /// <summary>Thịt sống và bột bánh cũng có chỉ số ăn trong dữ liệu game, nhưng không ăn được.</summary>
+        public bool IsFood => Type == "Consumable" && FoodBurnTime > 0 && (FoodHealth > 0 || FoodStamina > 0 || FoodEitr > 0);
         public bool IsArmorPiece => Type == "Helmet" || Type == "Chest" || Type == "Legs" || Type == "Shoulder";
         public bool IsWeapon => Type == "OneHandedWeapon" || Type == "TwoHandedWeapon" || Type == "TwoHandedWeaponLeft" || Type == "Bow";
     }

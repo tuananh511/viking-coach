@@ -1,6 +1,6 @@
 # Tiến độ
 
-Cập nhật: 2026-12-29. Phiên bản: 0.7.0. Game mục tiêu: Valheim 1.0.21 (Unity 6000.0), PC, BepInEx 5.
+Cập nhật: 2026-12-29. Phiên bản: 0.7.1. Game mục tiêu: Valheim 1.0.21 (Unity 6000.0), PC, BepInEx 5.
 
 ## Tình trạng một câu
 
@@ -27,9 +27,10 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 ## Chưa kiểm chứng
 
 - [ ] **Bảng Bếp trong game thật:** đọc được lò nướng, cối xay từ `ZNetScene.m_prefabs` (log `cooking steps`), mâm tiệc có chỉ số ăn, số người online đúng.
-- [ ] **Soi bảng viết tay bằng `gamedata-1.0.21.json`** lấy từ game thật. Hiện mới soi bằng danh sách 1.0.7.
+- [x] Soi bảng viết tay bằng `gamedata-1.0.21.json` từ game thật. Đọc công thức, chỉ số, nướng, xay, ủ đều chạy trong game.
 - [x] DLL nạp được trong game thật (người dùng xác nhận với 0.4.0).
-- [ ] Phông đi kèm nạp được bằng `new Font(đường dẫn)`. **Trong game thật, 0.4.1 rơi về Segoe UI** (thấy qua ảnh chụp). 0.4.2 đổi cách kiểm tra và ghi log dòng `Bundled font`; chờ log để biết là phép kiểm tra sai hay Unity không nạp được. Nếu không nạp được, hướng tiếp theo là vẽ chữ bằng TextMeshPro.
+- [x] `new Font(đường dẫn)` **không dùng được** trong Unity 6000.0 của game (log 0.7.0: `has False, advance 0, dynamic False`). Từ 0.7.1 mod tự dựng chữ.
+- [ ] Chữ tự dựng hiện đúng trong game: nét, màu, vị trí, FPS. Ô nhập vẫn dùng Segoe UI của hệ thống.
 - [ ] Màu chữ sau khi bù Linear khớp với màu trong mã.
 - [ ] Icon món đồ hiện đúng hình (sprite nằm trong ảnh gộp, vẽ theo `textureRect`). Nếu không đọc được thì ô trang bị hiện hai chữ đầu của tên.
 - [x] Góc bo của `GUI.DrawTexture` hiển thị đúng (ảnh chụp 0.4.1).

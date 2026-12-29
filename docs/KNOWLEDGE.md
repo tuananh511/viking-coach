@@ -1,6 +1,6 @@
 # Gợi ý chế đồ và nấu ăn: kiến thức và cách tính
 
-**Dữ liệu gốc: Valheim 1.0.21** (`Knowledge.GameVersion`). Danh sách món và công thức dùng để thử là bản 1.0.7 của Jotunn, bản mới nhất họ công bố; ghi chú các bản vá tới 1.0.21 được đọc thêm và không thấy thay đổi nào đụng tới bảng viết tay. Muốn chắc chắn thì soi bằng file mod xuất ra từ game, xem mục cuối.
+**Dữ liệu gốc: Valheim 1.0.21** (`Knowledge.GameVersion`). Đã soi ngày 2026-12-29 bằng dữ liệu mod xuất ra từ game 1.0.21 thật: 898 món, 428 công thức, 92 bước chế biến. Vài nguyên liệu lẻ (đầu rìu cổ, tim Ymir, chitin...) chưa có nguồn trong bảng; món cần chúng chỉ hiện khi người chơi đã nhặt được.
 
 Phần này chạy hoàn toàn trên máy, không cần AI. AI chỉ được chọn trong kết quả đã tính sẵn (công cụ `plan_gear`).
 
@@ -39,7 +39,8 @@ Kiểm tra trên 306 công thức của bản 1.0.7 thì 19 món có idol lệch
 
 - **Giáp:** điểm = giáp, cộng hoặc trừ theo tốc độ và hồi eitr. Trọng số tùy lối chơi, xem `ArmorScore`. So với món đang mặc ở cấp hiện tại.
 - **Kháng:** món có kháng mà vùng đang nhắm tới cần được cộng 12 điểm, nếu chưa mặc món nào có kháng đó.
-- **Vũ khí:** so tổng sát thương, chỉ giữa các món cùng skill và cùng kiểu cầm. Chưa có vũ khí của lối chơi mới thì món đầu tiên được đưa lên đầu.
+- **Gậy phép:** so theo bậc. Sát thương game ghi là của từng viên đạn, từ 24 tới 240, nên không so được.
+- **Vũ khí khác:** so tổng sát thương, chỉ giữa các món cùng skill và cùng kiểu cầm. Chưa có vũ khí của lối chơi mới thì món đầu tiên được đưa lên đầu.
 - **Xếp hạng:** có sẵn trong rương, rồi đủ đồ, rồi thiếu ít, rồi vật liệu chưa từng thấy. Mỗi ô tối đa một gợi ý.
 - **Giới hạn:** không gợi ý món vượt quá vùng nhóm đang nhắm tới, trừ khi nhân vật đã mở công thức.
 
@@ -47,6 +48,7 @@ Kiểm tra trên 306 công thức của bản 1.0.7 thì 19 món có idol lệch
 
 - **Ba ô ăn theo lối chơi:** đỡ đòn 2 máu + 1 thể lực; cân bằng 1 máu + 2 thể lực; né và nông dân 2 thể lực + 1 máu; phép 2 eitr + 1 máu. Nhóm chưa mở được món eitr thì lối phép ăn như cân bằng.
 - **Cho nhóm:** một món máu, một món thể lực tốt nhất trong tầm, và một mâm tiệc nếu có.
+- **Đồ sống không tính là món ăn:** game có chỉ số ăn cho thịt sống và bánh chưa nướng, nhưng loại của chúng là Material, không ăn được.
 - **Trong tầm:** mọi nguyên liệu gốc đều đã từng nhặt, đang có, hoặc thuộc vùng nhóm đã tới.
 - **Bớt điểm:** nguyên liệu chưa từng thấy (x0,75), khó gặp như thịt rắn biển (x0,8), nồi chưa đủ cấp (x0,8), và bớt tối đa 15% theo số loại còn thiếu.
 - **Số suất:** số người x số bữa. Đếm ngược tới nguyên liệu gốc, trừ kho dần từng món nên không đếm trùng.

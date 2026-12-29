@@ -25,7 +25,8 @@ namespace VikingCoach.Core.Ai
         public string Token => Id.StartsWith("$item_") ? Id.Substring(6) : Id;
         public bool IsArmor => Type == "Helmet" || Type == "Chest" || Type == "Legs" || Type == "Shoulder";
         public bool IsWeapon => Type.Contains("Weapon") || Type == "Bow";
-        public bool IsFood => FoodMinutes > 0 && Food + FoodStamina + FoodEitr > 0;
+        /// <summary>Thịt sống, bột và bánh chưa nướng cũng có chỉ số ăn trong dữ liệu game, nhưng không ăn được.</summary>
+        public bool IsFood => Type == "Consumable" && FoodMinutes > 0 && Food + FoodStamina + FoodEitr > 0;
         public float ArmorAt(int quality) => Armor + Math.Max(0, Math.Min(quality, MaxQuality) - 1) * ArmorPerLevel;
         public float TotalDamage => Damage.Where(d => d.Key != "chop" && d.Key != "pickaxe").Sum(d => d.Value);
     }

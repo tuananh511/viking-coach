@@ -59,6 +59,9 @@ namespace VikingCoach.Core
             var r = new List<string>();
             var gear = recipes.Where(x => catalog.Find(x.ItemId) is CatalogItem i && i.Id == x.ItemId && (i.IsArmor || i.IsWeapon)).ToList();
             foreach (var x in gear.Where(x => x.Stage < 0)) r.Add("no stage for gear " + x.ItemId + ": " + string.Join(", ", x.Needs.Select(n => n.Id)));
+            var forged = new HashSet<string>(recipes.Select(x => x.ItemId).Concat(conversions.Select(c => c.To)));
+            foreach (var g in gear.SelectMany(x => x.Needs.Where(n => n.Amount > 0 && !forged.Contains(n.Id) && !n.Id.StartsWith("$animal_") && Knowledge.StageOfIngredient(Brief.Token(n.Id)) < 0).Select(n => new { n.Id, x.ItemId })).GroupBy(x => x.Id))
+                r.Add("no source for gear material (hidden until picked up) " + g.Key + ", used by " + string.Join(", ", g.Take(3).Select(x => x.ItemId)));
             var made = new HashSet<string>(recipes.Select(x => x.ItemId).Concat(conversions.Select(c => c.To)));
             var todo = new Queue<string>(catalog.Items.Where(i => i.IsFood).Select(i => i.Id)); var seen = new HashSet<string>(todo);
             while (todo.Count > 0)

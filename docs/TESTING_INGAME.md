@@ -2,8 +2,8 @@
 
 Sao lưu nhân vật và thế giới trước. Thử ở thế giới riêng trên máy trước, rồi mới vào server chung.
 
-1. **Nạp:** `BepInEx/LogOutput.log` có dòng `Viking Coach 0.7.0 loaded`. Ghi lại mọi dòng `Valheim member not available`.
-2. **HUD:** vào thế giới, thấy 7 bảng. So máu, giáp, sức nặng với màn hình túi đồ của game. Kiểm tra dấu tiếng Việt, góc bo và icon. Dòng `Bundled font` trong log cho biết phông có nạp được không.
+1. **Nạp:** `BepInEx/LogOutput.log` có dòng `Viking Coach 0.7.1 loaded`. Ghi lại mọi dòng `Valheim member not available`.
+2. **HUD:** vào thế giới, thấy 7 bảng. So máu, giáp, sức nặng với màn hình túi đồ của game. Kiểm tra dấu tiếng Việt, góc bo và icon. Log có `Bundled fonts ready`. Tiêu đề bảng phải là chữ có chân kiểu cổ; vẫn là Segoe UI nghĩa là chữ tự dựng không chạy.
 3. **Vị trí:** F8, kéo từng bảng ra bốn góc. Thử cả phím mũi tên. F8 để lưu, tắt mở game, vị trí phải còn. Đổi độ phân giải, bảng phải nằm trong màn hình.
 4. **Đồ ăn:** ăn một món, thời gian phải khớp với game. Còn ô trống và trong túi có đồ ăn thì phải có gợi ý.
 5. **Trang bị:** mặc, tháo, đổi vũ khí, độ bền cập nhật trong khoảng 1 giây.

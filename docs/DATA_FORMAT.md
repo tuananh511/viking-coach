@@ -15,7 +15,7 @@ Thư mục `BepInEx/VikingCoach/`, mỗi lần chạy game một file `session-Y
 - Trường của `death` là đồ và món ăn ngay **trước** khi chết.
 
 ```json
-{"v":1,"t":"session","ts":"2026-01-02T03:04:05Z","mod":"0.7.0"}
+{"v":1,"t":"session","ts":"2026-01-02T03:04:05Z","mod":"0.7.1"}
 {"t":"death","ts":"2026-01-02T03:20:11Z","killer":"$enemy_blob","killerName":"Blob","hitType":"Poisoned","biome":"Swamp","armor":42,"hpMax":110,"life":966,"foodCount":2,"rested":true,"foods":"$item_sausages|$item_turnipstew","gear":"$item_sword_iron|$item_chest_iron"}
 ```
 

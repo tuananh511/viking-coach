@@ -10,7 +10,7 @@ HUD cho Valheim: xem chỉ số, đồ ăn, trang bị, và khung gợi ý chỉ
 
 > Hai GIF trên là **mô phỏng**: giao diện vẽ bằng đúng mã của mod, còn cảnh nền và icon tự vẽ. Trong game, icon là của Valheim. Lời AI là viết sẵn, chỉ số món đồ là số giả. Chưa phải ảnh quay trong game.
 
-**Trạng thái: 0.7.0, thử nghiệm.** Nhắm tới Valheim 1.0.21 trên PC. Đã qua test tự động, đã nạp được trong game, còn nhiều phần chưa thử kỹ. Xem [PROGRESS.md](PROGRESS.md).
+**Trạng thái: 0.7.1, thử nghiệm.** Nhắm tới Valheim 1.0.21 trên PC. Đã qua test tự động, đã nạp được trong game, còn nhiều phần chưa thử kỹ. Xem [PROGRESS.md](PROGRESS.md).
 
 ## Có gì
 

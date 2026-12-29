@@ -314,7 +314,10 @@ static class Sim
         Check(Texts.Contains("Kiếm sắt") == false && Texts.Contains("Xúc xích") && Texts.Contains("Trang bị"), "vẽ đủ bảng");
         Check(GUI.FakeCommands.Count(c => (string)c[0] == "icon") == 9, "đủ icon: 7 trang bị, 2 món ăn");
         Check(GUI.FakeCommands.Where(c => (string)c[0] != "box").All(c => c.Skip(1).Take(4).All(v => (float)v == MathF.Round((float)v))), "chữ và icon nằm đúng pixel");
-        Check(Directory.GetFiles(Path.Combine(_dir, "cache", "VikingCoach")).Length == 4, "phông và giấy phép được chép ra cache");
+        Check(Log.Any(l => l.Contains("Bundled fonts ready")), "hai phông đi kèm đọc được từ trong DLL");
+        for (var i = 0; i < 400; i++) { p.health = 20 + i % 80; Localization.FakeWords["$item_sausage"] = "Xúc xích " + i; Frame(); }
+        Localization.FakeWords["$item_sausage"] = "Xúc xích"; for (var i = 0; i < 300; i++) Frame(); p.health = 100;
+        Check(Texture2D.FakeAlive < 400, "ảnh chữ cũ được dọn, không phình bộ nhớ (" + Texture2D.FakeAlive + ")");
         p.inv.items[0].icon = null;
         for (var i = 0; i < 12; i++) Frame();
         Check(Texts.Contains("Ki"), "mất icon thì hiện chữ thay thế");

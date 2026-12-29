@@ -52,6 +52,22 @@ static class Program
             foreach (var r in recipes) w.Stations[r.Station] = 10;
             Console.WriteLine($"{Knowledge.BiomeName(stage),-13}" + string.Join(" | ", new[] { PlayStyle.Tank, PlayStyle.Stamina, PlayStyle.Mage }.Select(x => x + ": " + string.Join(", ", kitchen.Build(new PlayerSnapshot(), x, w, 1, 1).Meals.Select(m => m.Food.Name)))));
         }
+        var all = catalog.Items.ToDictionary(i => i.Id);
+        var worn = new[] { "", "chest_leather legs_leather bow", "chest_bronze legs_bronze helmet_bronze sword_bronze", "chest_iron legs_iron helmet_iron sword_iron", "chest_wolf legs_wolf helmet_drake cape_wolf sword_silver", "chest_pcuirass legs_pgreaves helmet_padded cape_lox sword_blackmetal", "chest_carapace legs_carapace helmet_carapace cape_feather sword_mistwalker", "chest_flametal legs_flametal helmet_flametal cape_ash sword_niedhogg" };
+        for (var stage = 0; stage < Knowledge.Stages.Length; stage++)
+        {
+            var w = new WorldState { Home = new HomeStock() }; for (var i = 0; i < stage; i++) w.Keys.Add(Knowledge.Stages[i].BossKey);
+            foreach (var n in recipes.SelectMany(r => r.Needs).Where(n => Knowledge.StageOfMaterial(Brief.Token(n.Id)) is int t && t >= 0 && t <= stage)) { w.Known.Add(n.Id); w.Home.Items[n.Id] = 99; }
+            foreach (var r in recipes.Where(r => r.Needs.Count > 0 && r.Needs.All(n => w.Known.Contains(n.Id)))) w.Known.Add(r.ItemId);
+            foreach (var r in recipes) w.Stations[r.Station] = 10;
+            foreach (var style in new[] { PlayStyle.Tank, PlayStyle.Stamina, PlayStyle.Mage })
+            {
+                var s = new PlayerSnapshot();
+                foreach (var id in worn[stage].Split(' ').Where(x => all.ContainsKey("$item_" + x))) { var c = all["$item_" + id]; s.Items.Add(new ItemInfo { Id = c.Id, Name = c.Name, Type = c.Type, Skill = c.Skill, Equipped = true, Quality = 2, Armor = c.IsArmor ? c.ArmorAt(2) : 0 }); }
+                var plan = GearPlanner.Build(s, new CoachProfile().WithStyle(style), PlayStyle.Auto, catalog, recipes, w, 6);
+                Console.WriteLine($"{Knowledge.BiomeName(stage),-13}{style,-8}" + string.Join(", ", plan.Ideas.Select(i => i.Item.Name + (i.Quality > 1 ? "+" : ""))) + (plan.MissingResist.Length > 0 ? " [thiếu kháng " + plan.MissingResist + "]" : ""));
+            }
+        }
         return 0;
     }
 
@@ -438,6 +454,35 @@ static class Program
             var c = r.ReadConversions(); Eq("$item_mead:6,$item_bread:1", string.Join(",", c.Select(x => x.To + ":" + x.Produced)), "chế biến");
             global::ZNet.instance.players.Clear(); Eq(1, r.PlayersOnline(), "một mình"); global::ZNet.instance.players.AddRange(new global::ZNet.PlayerInfo[3]); Eq(3, r.PlayersOnline(), "ba người"); global::ZNet.instance.players.Clear();
             var farmer = new CoachProfile().AsFarmer(); Check(farmer.FoodStyle == PlayStyle.Stamina && farmer.Mutes("tip.skill"), "nông dân"); Eq(1, farmer.AsFarmer().Muted.Count, "bấm hai lần không nhân đôi");
+        });
+        Test("Phông đi kèm: đọc được, có đủ dấu tiếng Việt, nét đúng chỗ, xuống dòng và cắt chữ", () =>
+        {
+            var dir = AppContext.BaseDirectory; while (!Directory.Exists(Path.Combine(dir, "src"))) dir = Path.GetDirectoryName(dir);
+            foreach (var name in new[] { "BeVietnamPro-Medium.ttf", "AlegreyaSC-Bold.ttf" })
+            {
+                var f = new TrueType(File.ReadAllBytes(Path.Combine(dir, "src", "Plugin", "Fonts", name)));
+                foreach (var v in Text.Table.Values) Check(f.Covers(v[0]) && f.Covers(v[1]), name + " thiếu chữ trong: " + v[0]);
+                Check(!f.Covers("剣"), "chữ Hán thì nhường phông hệ thống");
+                byte[] Ink(char c, out int w, out int h) { w = 40; h = 60; var a = new float[w * h]; f.Draw(f.Glyph(c), 32, 4, 44, a, w, h); return TrueType.Finish(a, w, h); }
+                var e = Ink('e', out var ww, out _); var ee = Ink('ế', out _, out _);
+                int Sum(byte[] p, int from, int to) => p.Skip(from * ww).Take((to - from) * ww).Sum(x => x);
+                Check(Sum(e, 0, 20) == 0 && Sum(ee, 0, 24) > 500 && Math.Abs(Sum(e, 30, 44) - Sum(ee, 30, 44)) < 200, "ế là e có thêm dấu ở trên");
+                var o = Ink('o', out _, out _); var mid = Enumerable.Range(0, ww).Select(x => (int)o[37 * ww + x]).ToList(); var first = mid.FindIndex(v => v > 128); var last = mid.FindLastIndex(v => v > 128); Check(mid[(first + last) / 2] < 20, "ruột chữ o phải rỗng");
+                Check(f.Wrap("một hai ba bốn năm sáu", 14, 80).All(l => f.Width(l, 14) <= 80) && f.Wrap(new string('a', 80), 14, 100).Count > 3, "xuống dòng"); Check(f.Fit("một dòng khá là dài", 14, 60).EndsWith("…"), "cắt chữ");
+            }
+        });
+        Test("Đồ sống không phải đồ ăn: thịt sống, bột bánh có chỉ số ăn trong game nhưng không ăn được", () =>
+        {
+            Check(!new CatalogItem { Type = "Material", Food = 120, FoodMinutes = 60 }.IsFood && new CatalogItem { Type = "Consumable", Food = 75, FoodMinutes = 30 }.IsFood, "bánh chưa nướng (thấy trong dữ liệu 1.0.21)");
+            var s = Healthy(); s.Foods.RemoveAt(0); s.Items.Add(new ItemInfo { Id = "$item_deer_meat", Name = "Thịt nai sống", Type = "Material", FoodHealth = 20, FoodBurnTime = 1200 }); Check(!Keys(s).Contains("tip.food.eat"), "không khuyên ăn thịt sống");
+        });
+        Test("Gậy phép so theo bậc, không theo sát thương từng viên đạn", () =>
+        {
+            CatalogItem Staff(string id, float dmg) { var c = new CatalogItem { Id = "$item_" + id, Name = id, Type = "TwoHandedWeapon", Skill = "ElementalMagic" }; c.Damage["fire"] = dmg; return c; }
+            CraftRecipe R(string id, int tier, string need) => new CraftRecipe { ItemId = "$item_" + id, IdolTier = tier, Needs = { new Need { Id = "$item_" + need, Name = need, Amount = 1 } } };
+            var w = new WorldState(); for (var i = 0; i < 6; i++) w.Keys.Add(Knowledge.Stages[i].BossKey); var s = Healthy(); s.Items.Add(new ItemInfo { Id = "$item_embers", Name = "embers", Type = "TwoHandedWeapon", Skill = "ElementalMagic", Equipped = true });
+            var plan = GearPlanner.Build(s, new CoachProfile().WithStyle(PlayStyle.Mage), PlayStyle.Auto, new Catalog(new[] { Staff("embers", 240), Staff("frost", 30), Staff("fracturing", 24) }), new[] { R("embers", 5, "eitr"), R("frost", 5, "eitr"), R("fracturing", 6, "charredbone") }, w, 5);
+            Eq("fracturing", string.Join(",", plan.Ideas.Select(i => i.Item.Name)), "gậy Ashlands ghi 24 vẫn là bước tiếp theo của gậy Mistlands ghi 240");
         });
         Test("Game khác phiên bản: chỉ số đọc từ game vẫn đúng, và có báo cho người chơi", () =>
         {
