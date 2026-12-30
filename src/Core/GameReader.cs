@@ -24,9 +24,12 @@ namespace VikingCoach.Core
     {
         const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        readonly Func<string, Type> _type;
+        readonly Func<string, Type> _resolve;
         readonly Func<object, bool> _alive;
-        readonly Dictionary<string, MemberInfo> _cache = new Dictionary<string, MemberInfo>();
+        // Tìm class và thành viên rất chậm so với đọc giá trị, mà mỗi giây đọc hàng nghìn lần, nên kết quả tìm được nhớ lại.
+        readonly Dictionary<string, Type> _types = new Dictionary<string, Type>();
+        readonly Dictionary<(Type, string), Member> _cache = new Dictionary<(Type, string), Member>();
+        readonly Dictionary<(Type, Type, bool), MethodInfo> _access = new Dictionary<(Type, Type, bool), MethodInfo>();
         readonly HashSet<string> _missing = new HashSet<string>();
 
         /// <summary>Mỗi thành viên thiếu hoặc lỗi được báo đúng một lần.</summary>
@@ -34,21 +37,38 @@ namespace VikingCoach.Core
         public IReadOnlyCollection<string> Missing => _missing;
 
         /// <param name="alive">Unity coi object đã hủy là null dù tham chiếu C# còn, nên plugin phải truyền phép kiểm tra riêng.</param>
-        public GameReader(Func<string, Type> typeResolver, Func<object, bool> alive) { _type = typeResolver; _alive = alive; }
+        public GameReader(Func<string, Type> typeResolver, Func<object, bool> alive) { _resolve = typeResolver; _alive = alive; }
 
         // ---------- tầng truy cập ----------
         void Report(string what) { if (_missing.Add(what)) Problem?.Invoke(what); }
 
-        MemberInfo Find(Type t, string name)
+        sealed class Member { public FieldInfo Field; public PropertyInfo Property; public MethodInfo Method; public object[] Defaults; }
+
+        /// <summary>Không nhớ lần tìm hụt: assembly của game có thể được nạp muộn hơn.</summary>
+        Type _type(string name)
         {
-            var key = t.FullName + "." + name;
-            if (_cache.TryGetValue(key, out var m)) return m;
+            if (_types.TryGetValue(name, out var t)) return t;
+            t = _resolve(name);
+            if (t != null) _types[name] = t;
+            return t;
+        }
+
+        /// <summary>null nếu class không có thành viên này.</summary>
+        Member Find(Type t, string name)
+        {
+            if (_cache.TryGetValue((t, name), out var found)) return found;
+            MemberInfo m = null;
             for (var b = t; b != null && m == null; b = b.BaseType)
                 m = (MemberInfo)b.GetField(name, All) ?? (MemberInfo)b.GetProperty(name, All)
                     ?? b.GetMethods(All).Where(x => x.Name == name && x.GetParameters().All(a => a.IsOptional))
                         .OrderBy(x => x.GetParameters().Length).FirstOrDefault();
-            _cache[key] = m;
-            return m;
+            if (m != null)
+            {
+                found = new Member { Field = m as FieldInfo, Property = m as PropertyInfo, Method = m as MethodInfo };
+                if (found.Method != null) found.Defaults = found.Method.GetParameters().Select(a => a.DefaultValue).ToArray();
+            }
+            _cache[(t, name)] = found;
+            return found;
         }
 
         /// <summary>Đọc field, property hoặc gọi hàm không cần tham số (kể cả khi mọi tham số đều có giá trị mặc định).</summary>
@@ -66,10 +86,8 @@ namespace VikingCoach.Core
             if (m == null) { Report(t.Name + "." + name); return null; }
             try
             {
-                if (m is FieldInfo f) return f.GetValue(target);
-                if (m is PropertyInfo p) return p.GetValue(target, null);
-                var method = (MethodInfo)m;
-                return method.Invoke(target, method.GetParameters().Select(a => a.DefaultValue).ToArray());
+                if (m.Field != null) return m.Field.GetValue(target);
+                return m.Property != null ? m.Property.GetValue(target, null) : m.Method.Invoke(target, m.Defaults);
             }
             catch (Exception e) { Report(t.Name + "." + name + " (" + (e.InnerException ?? e).GetType().Name + ")"); return null; }
         }
@@ -195,24 +213,33 @@ namespace VikingCoach.Core
 
         // ---------- toàn bộ món đồ trong game, cho phần chat AI ----------
 
-        /// <summary>Đọc ObjectDB. Tốn vài chục mili giây nên chỉ gọi khi agent cần, rồi giữ lại dùng.</summary>
-        public List<CatalogItem> ReadCatalog(object player)
+        // Ba danh sách lớn dưới đây dài cả nghìn phần tử. Mỗi bước của vòng lặp chỉ xử lý một phần tử (null nếu phần tử đó không dùng được),
+        // để plugin rải việc đọc ra nhiều khung hình thay vì làm game đứng lại.
+
+        /// <summary>ObjectDB đang dùng. Đổi sang object khác nghĩa là game đã nạp lại, phải đọc lại danh sách.</summary>
+        public object Database() { var db = Static("ObjectDB", "instance"); return Alive(db) ? db : null; }
+
+        public List<CatalogItem> ReadCatalog(object player) => CatalogSteps(player).Where(x => x != null).ToList();
+        public List<CraftRecipe> ReadRecipes() => RecipeSteps().Where(x => x != null).ToList();
+        public List<Conversion> ReadConversions() => ConversionSteps().Where(x => x != null).ToList();
+
+        /// <summary>Chỉ số mọi món đồ trong ObjectDB.</summary>
+        public IEnumerable<CatalogItem> CatalogSteps(object player)
         {
-            var known = new HashSet<string>(Each(Get(player, "m_knownRecipes")).Concat(Each(Get(player, "m_knownMaterial"))).Select(S));
+            var known = KnownItems(player);
             var dropType = _type("ItemDrop");
-            var result = new List<CatalogItem>();
-            if (dropType == null) { Report("ItemDrop"); return result; }
+            if (dropType == null) { Report("ItemDrop"); yield break; }
             MethodInfo getComponent = null;
-            foreach (var prefab in Each(Get(Static("ObjectDB", "instance"), "m_items")))
+            foreach (var prefab in Each(Get(Static("ObjectDB", "instance"), "m_items")).ToList())
             {
-                if (!_alive(prefab)) continue;
+                if (!_alive(prefab)) { yield return null; continue; }
                 if (getComponent == null) getComponent = prefab.GetType().GetMethod("GetComponent", new[] { typeof(Type) });
                 if (getComponent == null) { Report("GameObject.GetComponent(Type)"); break; }
                 var data = Get(getComponent.Invoke(prefab, new object[] { dropType }), "m_itemData");
                 var sh = Get(data, "m_shared");
                 var id = S(Get(sh, "m_name"));
                 // Đòn đánh của quái cũng nằm trong ObjectDB nhưng không có icon.
-                if (!id.StartsWith("$item_") || !Each(Get(sh, "m_icons")).Any()) continue;
+                if (!id.StartsWith("$item_") || !Each(Get(sh, "m_icons")).Any()) { yield return null; continue; }
                 var item = new CatalogItem
                 {
                     Id = id, Name = Localize(id), Type = S(Get(sh, "m_itemType")), Skill = S(Get(sh, "m_skillType")), Known = known.Contains(id),
@@ -237,47 +264,48 @@ namespace VikingCoach.Core
                 if (item.SetSize > 0) item.SetEffect = Describe(Get(sh, "m_setStatusEffect"));
                 item.Effect = Describe(Get(sh, "m_equipStatusEffect"));
                 if (item.Effect.Length == 0 && item.Type == "Consumable") item.Effect = Describe(Get(sh, "m_consumeStatusEffect"));
-                result.Add(item);
+                yield return item;
             }
-            return result;
         }
+
+        HashSet<string> KnownItems(object player) => new HashSet<string>(Each(Get(player, "m_knownRecipes")).Concat(Each(Get(player, "m_knownMaterial"))).Select(S));
 
         // ---------- công thức, tiến trình, rương nhà ----------
 
         /// <summary>Đọc ObjectDB.m_recipes. Bỏ vật liệu "idol" vì chỉ bàn nâng cấp đặc biệt mới thu, nhưng giữ lại bậc của nó.</summary>
-        public List<CraftRecipe> ReadRecipes()
+        public IEnumerable<CraftRecipe> RecipeSteps()
         {
-            var result = new List<CraftRecipe>();
-            foreach (var raw in Each(Get(Static("ObjectDB", "instance"), "m_recipes")))
+            foreach (var raw in Each(Get(Static("ObjectDB", "instance"), "m_recipes")).ToList())
             {
-                if (!_alive(raw) || !B(Get(raw, "m_enabled"))) continue;
+                if (!_alive(raw) || !B(Get(raw, "m_enabled"))) { yield return null; continue; }
                 var r = new CraftRecipe { ItemId = Drop(Get(raw, "m_item")), StationLevel = Math.Max(1, (int)F(Get(raw, "m_minStationLevel"))), Amount = Math.Max(1, (int)F(Get(raw, "m_amount"))) };
                 // Công thức chỉ cần một trong nhiều loại nguyên liệu (cá, trứng...) không phải đồ mặc.
-                if (r.ItemId.Length == 0 || B(Get(raw, "m_requireOnlyOneIngredient"))) continue;
+                if (r.ItemId.Length == 0 || B(Get(raw, "m_requireOnlyOneIngredient"))) { yield return null; continue; }
                 var station = Get(raw, "m_craftingStation");
                 if (station != null && _alive(station)) { r.Station = S(Get(station, "m_name")); r.StationName = Localize(r.Station); }
                 foreach (var need in Each(Get(raw, "m_resources")))
                 {
                     var id = Drop(Get(need, "m_resItem"));
-                    var idol = System.Text.RegularExpressions.Regex.Match(id, @"upgrader_tier(\d)");
-                    if (idol.Success) { r.IdolTier = idol.Groups[1].Value[0] - '0'; continue; }
+                    const string idol = "upgrader_tier";
+                    var at = id.IndexOf(idol, StringComparison.Ordinal) + idol.Length;
+                    if (at >= idol.Length && at < id.Length && char.IsDigit(id[at])) { r.IdolTier = id[at] - '0'; continue; }
                     if (id.Length == 0 || B(Get(need, "m_upgraderResource"))) continue;
                     r.Needs.Add(new Need { Id = id, Name = Localize(id), Amount = (int)F(Get(need, "m_amount")), PerLevel = (int)F(Get(need, "m_amountPerLevel")) });
                 }
-                result.Add(r);
+                yield return r;
             }
-            return result;
         }
 
         /// <summary>Nướng, xay, ủ: đọc từ các prefab bếp, lò nướng, cối xay, thùng ủ.</summary>
-        public List<Conversion> ReadConversions()
+        public IEnumerable<Conversion> ConversionSteps()
         {
-            var result = new List<Conversion>();
+            var made = new HashSet<string>();
             var kinds = new[] { "CookingStation", "Smelter", "Fermenter" }.Select(_type).Where(t => t != null).ToList();
             if (kinds.Count < 3) Report("CookingStation, Smelter or Fermenter");
             MethodInfo getComponent = null;
-            foreach (var prefab in Each(Get(Static("ZNetScene", "instance"), "m_prefabs")))
+            foreach (var prefab in Each(Get(Static("ZNetScene", "instance"), "m_prefabs")).ToList())
             {
+                yield return null;
                 if (!_alive(prefab)) continue;
                 if (getComponent == null) getComponent = prefab.GetType().GetMethod("GetComponent", new[] { typeof(Type) });
                 if (getComponent == null) { Report("GameObject.GetComponent(Type)"); break; }
@@ -288,12 +316,11 @@ namespace VikingCoach.Core
                     foreach (var c in Each(Get(station, "m_conversion")))
                     {
                         string from = Drop(Get(c, "m_from")), to = Drop(Get(c, "m_to"));
-                        if (from.Length > 0 && to.Length > 0 && !result.Any(x => x.To == to))
-                            result.Add(new Conversion { From = from, To = to, FromName = Localize(from), ToName = Localize(to), StationName = Localize(S(Get(station, "m_name"))), Produced = kind.Name == "Fermenter" ? Math.Max(1, (int)F(Get(c, "m_producedItems"))) : 1 });
+                        if (from.Length > 0 && to.Length > 0 && made.Add(to))
+                            yield return new Conversion { From = from, To = to, FromName = Localize(from), ToName = Localize(to), StationName = Localize(S(Get(station, "m_name"))), Produced = kind.Name == "Fermenter" ? Math.Max(1, (int)F(Get(c, "m_producedItems"))) : 1 };
                     }
                 }
             }
-            return result;
         }
 
         string Drop(object drop) => Alive(drop) ? S(Get(Get(Get(drop, "m_itemData"), "m_shared"), "m_name")) : "";
@@ -301,12 +328,18 @@ namespace VikingCoach.Core
         /// <summary>Chỉ đếm số người đang trên server, không đọc tên hay bất cứ thứ gì khác của họ. 1 nếu không biết.</summary>
         public int PlayersOnline() => Math.Max(1, Each(Get(Static("ZNet", "instance"), "GetPlayerList")).Count());
 
+        /// <summary>Ví dụ "1.0.21"; rỗng nếu không đọc được.</summary>
+        public string GameVersion()
+        {
+            var version = Static("Version", "CurrentVersion");
+            return version == null ? "" : (int)F(Get(version, "m_major")) + "." + (int)F(Get(version, "m_minor")) + "." + (int)F(Get(version, "m_patch"));
+        }
+
         public WorldState ReadWorld(object player)
         {
-            var w = new WorldState { Known = new HashSet<string>(Each(Get(player, "m_knownRecipes")).Concat(Each(Get(player, "m_knownMaterial"))).Select(S)) };
+            var w = new WorldState { Known = KnownItems(player) };
             w.Keys.AddRange(Each(Get(Static("ZoneSystem", "instance"), "GetGlobalKeys")).Select(S));
-            var version = Static("Version", "CurrentVersion");
-            if (version != null) w.GameVersion = (int)F(Get(version, "m_major")) + "." + (int)F(Get(version, "m_minor")) + "." + (int)F(Get(version, "m_patch"));
+            w.GameVersion = GameVersion();
             if (Get(player, "m_knownStations") is IDictionary stations)
                 foreach (DictionaryEntry kv in stations) w.Stations[S(kv.Key)] = (int)F(kv.Value);
             return w;
@@ -321,8 +354,16 @@ namespace VikingCoach.Core
         /// </summary>
         public Dictionary<string, int> ReadHome(object player, IUnity unity, float near, float radius)
         {
+            Dictionary<string, int> total = null;
+            foreach (var t in HomeSteps(player, unity, near, radius)) total = t;
+            return total;
+        }
+
+        /// <summary>Như ReadHome, mỗi bước một rương. Mọi bước trả về cùng một bảng đang cộng dở; không có bước nào nghĩa là không ở gần giường.</summary>
+        public IEnumerable<Dictionary<string, int>> HomeSteps(object player, IUnity unity, float near, float radius)
+        {
             var profile = Get(Static("Game", "instance"), "GetPlayerProfile");
-            if (!B(Get(profile, "HaveCustomSpawnPoint"))) return null;
+            if (!B(Get(profile, "HaveCustomSpawnPoint"))) yield break;
             var bed = Get(profile, "GetCustomSpawnPoint");
             float Away(object position)
             {
@@ -330,13 +371,16 @@ namespace VikingCoach.Core
                 float x = F(Get(position, "x")) - F(Get(bed, "x")), y = F(Get(position, "y")) - F(Get(bed, "y")), z = F(Get(position, "z")) - F(Get(bed, "z"));
                 return (float)Math.Sqrt(x * x + y * y + z * z);
             }
-            if (Away(unity.Position(player)) > near) return null;
+            if (Away(unity.Position(player)) > near) yield break;
             Type container = _type("Container"), piece = _type("Piece"), ship = _type("Ship"), ward = _type("PrivateArea");
-            if (container == null || piece == null || ward == null) { Report("Container, Piece or PrivateArea"); return null; }
+            if (container == null || piece == null || ward == null) { Report("Container, Piece or PrivateArea"); yield break; }
             var id = Get(player, "GetPlayerID");
             var total = new Dictionary<string, int>();
-            foreach (var chest in unity.All(container))
+            yield return total;
+            foreach (var chest in unity.All(container).ToList())
             {
+                yield return total;
+                if (!_alive(chest)) continue; // rương bị phá trong lúc đang đếm dở
                 var at = unity.Position(chest);
                 if (Away(at) > radius || Alive(Get(chest, "m_wagon")) || (ship != null && unity.InParent(chest, ship) != null)) continue;
                 var built = unity.InParent(chest, piece);
@@ -348,7 +392,6 @@ namespace VikingCoach.Core
                     if (name.Length > 0) total[name] = (total.TryGetValue(name, out var n) ? n : 0) + Math.Max(1, (int)F(Get(item, "m_stack")));
                 }
             }
-            return total;
         }
 
         bool Alive(object o) => o != null && _alive(o);
@@ -359,8 +402,10 @@ namespace VikingCoach.Core
         /// </summary>
         bool Allowed(Type type, object target, object ask)
         {
-            var m = type.GetMethods(All).Where(x => x.Name == "CheckAccess" && x.ReturnType == typeof(bool) && x.IsStatic == (target == null))
-                .FirstOrDefault(x => x.GetParameters().Length > 0 && x.GetParameters()[0].ParameterType.IsInstanceOfType(ask));
+            var key = (type, ask?.GetType(), target == null);
+            if (!_access.TryGetValue(key, out var m))
+                _access[key] = m = type.GetMethods(All).Where(x => x.Name == "CheckAccess" && x.ReturnType == typeof(bool) && x.IsStatic == (target == null))
+                    .FirstOrDefault(x => x.GetParameters().Length > 0 && x.GetParameters()[0].ParameterType.IsInstanceOfType(ask));
             if (m == null) { Report(type.Name + ".CheckAccess"); return false; }
             var args = m.GetParameters().Select((a, i) => i == 0 ? ask : a.ParameterType == typeof(bool) ? false : a.HasDefaultValue ? a.DefaultValue : a.ParameterType.IsValueType ? Activator.CreateInstance(a.ParameterType) : null).ToArray();
             try { return (bool)m.Invoke(target, args); }
@@ -368,11 +413,12 @@ namespace VikingCoach.Core
         }
 
         /// <summary>Tên và mô tả hiệu ứng, một dòng ngắn, bỏ thẻ màu.</summary>
+        static readonly System.Text.RegularExpressions.Regex Tags = new System.Text.RegularExpressions.Regex("<[^>]*>");
         string Describe(object effect)
         {
             if (effect == null || !_alive(effect)) return "";
             var text = Localize(S(Get(effect, "m_name"))) + ": " + Localize(S(Get(effect, "GetTooltipString")));
-            text = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", "").Replace("\r", "").Trim().Replace("\n", ", ").Trim(' ', ':', ',');
+            text = Tags.Replace(text, "").Replace("\r", "").Trim().Replace("\n", ", ").Trim(' ', ':', ',');
             return text.Length > 140 ? text.Substring(0, 140) + "..." : text;
         }
 

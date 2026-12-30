@@ -44,8 +44,8 @@ static class Sim
 
         // Hàm dựng của BaseUnityPlugin cần Chainloader, nên tạo object trống rồi tự chạy phần khởi tạo field.
         _plugin = (VikingCoach.Plugin)RuntimeHelpers.GetUninitializedObject(typeof(VikingCoach.Plugin));
-        foreach (var f in typeof(VikingCoach.Plugin).GetFields(Any).Where(f => f.Name is "_vitals" or "_deaths" or "_tips" or "_habits" or "_habitsSince"))
-            f.SetValue(_plugin, Activator.CreateInstance(f.FieldType));
+        foreach (var f in typeof(VikingCoach.Plugin).GetFields(Any).Where(f => f.Name is "_vitals" or "_io" or "_deaths" or "_tips" or "_habits" or "_habitsSince"))
+            f.SetValue(_plugin, f.Name == "_io" ? System.Threading.Tasks.Task.CompletedTask : Activator.CreateInstance(f.FieldType));
         foreach (var f in typeof(BaseUnityPlugin).GetFields(Any))
         {
             if (f.FieldType == typeof(ConfigFile)) f.SetValue(_plugin, _config);
@@ -72,8 +72,16 @@ static class Sim
         if (GameLocksCursor) GameCamera.instance.LateUpdate();
         Call("LateUpdate");
         Call("OnGUI");
+        // Khung hình ở đây trôi nhanh hơn thật rất nhiều, nên đợi các việc ở luồng nền cho kết quả ổn định.
+        WaitBackground();
         Input.FakeDown.Clear();
         Array.Clear(Input.FakeMouseDown);
+    }
+
+    static void WaitBackground()
+    {
+        object Field(object o, string name) => o.GetType().GetField(name, Any).GetValue(o);
+        foreach (var task in new[] { Field(Field(_plugin, "_advisor"), "_task"), Field(_plugin, "_io") }) (task as System.Threading.Tasks.Task)?.Wait(5000);
     }
 
     static void Mouse(float x, float y) => Input.FakeMouse = new Vector3 { x = x, y = Screen.height - y };
@@ -314,10 +322,9 @@ static class Sim
         Check(Texts.Contains("Kiếm sắt") == false && Texts.Contains("Xúc xích") && Texts.Contains("Trang bị"), "vẽ đủ bảng");
         Check(GUI.FakeCommands.Count(c => (string)c[0] == "icon") == 9, "đủ icon: 7 trang bị, 2 món ăn");
         Check(GUI.FakeCommands.Where(c => (string)c[0] != "box").All(c => c.Skip(1).Take(4).All(v => (float)v == MathF.Round((float)v))), "chữ và icon nằm đúng pixel");
-        Check(Log.Any(l => l.Contains("Bundled fonts ready")), "hai phông đi kèm đọc được từ trong DLL");
-        for (var i = 0; i < 400; i++) { p.health = 20 + i % 80; Localization.FakeWords["$item_sausage"] = "Xúc xích " + i; Frame(); }
-        Localization.FakeWords["$item_sausage"] = "Xúc xích"; for (var i = 0; i < 300; i++) Frame(); p.health = 100;
-        Check(Texture2D.FakeAlive < 400, "ảnh chữ cũ được dọn, không phình bộ nhớ (" + Texture2D.FakeAlive + ")");
+        p.health = 63; for (var i = 0; i < 12; i++) Frame(); Check(Texts.Contains("63 / 100"), "máu đổi thì bảng đổi theo ngay, không đợi lượt đọc đầy đủ"); p.health = 100;
+        foreach (var kind in new[] { EventType.Layout, EventType.KeyDown, EventType.MouseDown }) { GUI.FakeCommands.Clear(); Event.current.type = kind; Call("OnGUI"); Check(GUI.FakeCommands.Count == 0, "không vẽ thừa ở lượt " + kind); }
+        Event.current.type = EventType.Repaint; Frame();
         p.inv.items[0].icon = null;
         for (var i = 0; i < 12; i++) Frame();
         Check(Texts.Contains("Ki"), "mất icon thì hiện chữ thay thế");
@@ -358,10 +365,15 @@ static class Sim
         SmokeChat(p, Check);
 
         p.Hit(new HitData { m_hitType = HitType.EnemyHit, attacker = new Character { m_name = "$enemy_blob" } });
+        // Chết rồi hồi sinh: công thức phải còn nguyên, không đọc lại từ đầu.
+        var loads = Log.Count(l => l.Contains("Item catalog"));
         p.health = 0; p.inv.items.Clear();
         for (var i = 0; i < 5; i++) Frame();
         var deaths = File.ReadLines(Directory.GetFiles(Path.Combine(_dir, "VikingCoach"), "*.jsonl").Single()).Where(l => l.Contains("\"death\"")).ToList();
         Check(deaths.Count == 1 && deaths[0].Contains("$enemy_blob") && deaths[0].Contains("$item_sword"), "ghi một lần chết, kèm đồ trước khi chết");
+        Player.m_localPlayer = null; for (var i = 0; i < 20; i++) Frame();
+        Player.m_localPlayer = NewPlayer(); for (var i = 0; i < 300; i++) Frame();
+        Check(loads == 1 && Log.Count(l => l.Contains("Item catalog")) == 1 && !Texts.Contains("Đang xem công thức..."), "hồi sinh không phải đọc lại toàn bộ công thức");
         // Harmony của BepInEx 5 chỉ chạy trên Mono (như trong game), không chạy trên .NET 8, nên cảnh báo này là bình thường ở đây.
         var warnings = Log.Where(l => l.StartsWith("Warning") && !l.Contains("Input block:")).ToList();
         Check(warnings.Count == 0, "không có cảnh báo " + string.Join("; ", warnings));

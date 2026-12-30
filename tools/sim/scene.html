@@ -1,10 +1,10 @@
 <!doctype html><meta charset="utf-8"><title>Dựng demo</title>
-<style>@font-face{font-family:"BeVietnamPro-Medium";src:url(../../src/Plugin/Fonts/BeVietnamPro-Medium.ttf)}@font-face{font-family:"AlegreyaSC-Bold";src:url(../../src/Plugin/Fonts/AlegreyaSC-Bold.ttf)}body{margin:0}</style>
+<style>@font-face{font-family:"OpenSans-Regular";src:url(fonts/OpenSans-Regular.ttf)}body{margin:0}</style>
 <canvas id="c"></canvas>
 <script>
 // Vẽ lại đúng các lệnh GUI mà Hud.cs đã gọi. Cảnh nền và icon ở đây tự vẽ, không lấy từ Valheim.
 const c=document.getElementById('c'),g=c.getContext('2d');let W,H,bg;
-const M={'BeVietnamPro-Medium':[1,.265],'AlegreyaSC-Bold':[1.016,.345]}; // ascent, descent
+const M={'OpenSans-Regular':[1.069,.293]}; // ascent, descent
 const rgba=(r,gg,b,a)=>`rgba(${r*255|0},${gg*255|0},${b*255|0},${a})`;
 
 // Icon trên lưới 24x24
@@ -60,6 +60,6 @@ function draw(f,note){
       g.textAlign=al.endsWith('Right')?'right':al.endsWith('Center')?'center':'left';const tx=g.textAlign==='right'?x+w:g.textAlign==='center'?x+w/2:x,top=al.startsWith('Middle')?y+(h-lh)/2:y;
       lines.forEach((t,i)=>g.fillText(t,tx,Math.round(top+i*lh+as*size)))}}
   if(f.cursor){const[x,y]=f.cursor;g.save();g.translate(x,y);const p=new Path2D('M0 0V18L4.500 14 7.500 21 10.500 19.700 7.600 13H13.500Z');g.fillStyle='#fff';g.fill(p);g.strokeStyle='#111';g.lineWidth=1.200;g.stroke(p);g.restore()}
-  g.textAlign='center';g.fillStyle='rgba(243,235,219,.96)';g.font='22px "AlegreyaSC-Bold"';g.shadowColor='#000';g.shadowBlur=8;g.fillText(f.caption,W/2,H-38);
-  g.font='12px "BeVietnamPro-Medium"';g.fillStyle='rgba(230,226,214,.8)';g.fillText(note||'Mô phỏng: HUD vẽ bằng mã của mod, cảnh nền và icon tự vẽ, không phải ảnh trong game',W/2,H-15);g.shadowBlur=0}
+  g.textAlign='center';g.fillStyle='rgba(243,235,219,.96)';g.font='22px "OpenSans-Regular"';g.shadowColor='#000';g.shadowBlur=8;g.fillText(f.caption,W/2,H-38);
+  g.font='12px "OpenSans-Regular"';g.fillStyle='rgba(230,226,214,.8)';g.fillText(note||'Mô phỏng: HUD vẽ bằng mã của mod, cảnh nền và icon tự vẽ, không phải ảnh trong game',W/2,H-15);g.shadowBlur=0}
 </script>

@@ -455,21 +455,28 @@ static class Program
             global::ZNet.instance.players.Clear(); Eq(1, r.PlayersOnline(), "một mình"); global::ZNet.instance.players.AddRange(new global::ZNet.PlayerInfo[3]); Eq(3, r.PlayersOnline(), "ba người"); global::ZNet.instance.players.Clear();
             var farmer = new CoachProfile().AsFarmer(); Check(farmer.FoodStyle == PlayStyle.Stamina && farmer.Mutes("tip.skill"), "nông dân"); Eq(1, farmer.AsFarmer().Muted.Count, "bấm hai lần không nhân đôi");
         });
-        Test("Phông đi kèm: đọc được, có đủ dấu tiếng Việt, nét đúng chỗ, xuống dòng và cắt chữ", () =>
+        Test("Đọc từng phần: mỗi bước một món, tìm class một lần, đồ bị phá giữa chừng thì bỏ qua", () =>
         {
-            var dir = AppContext.BaseDirectory; while (!Directory.Exists(Path.Combine(dir, "src"))) dir = Path.GetDirectoryName(dir);
-            foreach (var name in new[] { "BeVietnamPro-Medium.ttf", "AlegreyaSC-Bold.ttf" })
+            var asked = 0; var dead = new HashSet<object>();
+            MakeGame();
+            var r = new GameReader(n => { asked++; return typeof(global::Player).Assembly.GetType(n); }, o => o != null && !dead.Contains(o));
+            r.ReadVitals(r.LocalPlayer(), new PlayerSnapshot()); var first = asked;
+            for (var i = 0; i < 50; i++) r.ReadVitals(r.LocalPlayer(), new PlayerSnapshot());
+            Eq(first, asked, "tìm class lại từ đầu mỗi lần đọc là nguyên nhân tụt FPS trước 0.7.2");
+
+            global::ObjectDB.instance = new global::ObjectDB();
+            foreach (var n in new[] { "a", "b", "c" }) global::ObjectDB.instance.m_items.Add(new UnityEngine.GameObject { FakeComponent = new global::ItemDrop { m_itemData = new global::ItemData { m_shared = new global::SharedData { m_name = "$item_" + n, m_icons = new[] { new UnityEngine.Sprite("x") } } } } });
+            using (var steps = r.CatalogSteps(null).GetEnumerator())
             {
-                var f = new TrueType(File.ReadAllBytes(Path.Combine(dir, "src", "Plugin", "Fonts", name)));
-                foreach (var v in Text.Table.Values) Check(f.Covers(v[0]) && f.Covers(v[1]), name + " thiếu chữ trong: " + v[0]);
-                Check(!f.Covers("剣"), "chữ Hán thì nhường phông hệ thống");
-                byte[] Ink(char c, out int w, out int h) { w = 40; h = 60; var a = new float[w * h]; f.Draw(f.Glyph(c), 32, 4, 44, a, w, h); return TrueType.Finish(a, w, h); }
-                var e = Ink('e', out var ww, out _); var ee = Ink('ế', out _, out _);
-                int Sum(byte[] p, int from, int to) => p.Skip(from * ww).Take((to - from) * ww).Sum(x => x);
-                Check(Sum(e, 0, 20) == 0 && Sum(ee, 0, 24) > 500 && Math.Abs(Sum(e, 30, 44) - Sum(ee, 30, 44)) < 200, "ế là e có thêm dấu ở trên");
-                var o = Ink('o', out _, out _); var mid = Enumerable.Range(0, ww).Select(x => (int)o[37 * ww + x]).ToList(); var first = mid.FindIndex(v => v > 128); var last = mid.FindLastIndex(v => v > 128); Check(mid[(first + last) / 2] < 20, "ruột chữ o phải rỗng");
-                Check(f.Wrap("một hai ba bốn năm sáu", 14, 80).All(l => f.Width(l, 14) <= 80) && f.Wrap(new string('a', 80), 14, 100).Count > 3, "xuống dòng"); Check(f.Fit("một dòng khá là dài", 14, 60).EndsWith("…"), "cắt chữ");
+                steps.MoveNext(); Eq("$item_a", steps.Current.Id, "bước đầu");
+                dead.Add(global::ObjectDB.instance.m_items[1]); global::ObjectDB.instance.m_items.RemoveAt(2);
+                steps.MoveNext(); Check(steps.Current == null, "món đã bị hủy"); steps.MoveNext(); Eq("$item_c", steps.Current.Id, "danh sách gốc đổi giữa chừng vẫn đọc tiếp"); Check(!steps.MoveNext(), "hết");
             }
+        });
+        Test("Tra món đồ: mã đầy đủ, mã ngắn, tên, không phân biệt hoa thường", () =>
+        {
+            var c = new Catalog(new[] { new CatalogItem { Id = "$item_bow", Name = "Cung" }, new CatalogItem { Id = "$item_x", Name = "bow" } });
+            Check(c.Find(" BOW ").Name == "Cung" && c.Find("$item_x").Name == "bow" && c.Find("cung").Id == "$item_bow" && c.Find("nope") == null, "tra cứu");
         });
         Test("Đồ sống không phải đồ ăn: thịt sống, bột bánh có chỉ số ăn trong game nhưng không ăn được", () =>
         {

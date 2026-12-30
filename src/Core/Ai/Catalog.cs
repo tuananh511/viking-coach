@@ -36,17 +36,20 @@ namespace VikingCoach.Core.Ai
     {
         const int MaxRows = 14;
         readonly List<CatalogItem> _items;
+        readonly Dictionary<string, CatalogItem> _index = new Dictionary<string, CatalogItem>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Trùng token thì lấy bản có chỉ số ăn, vì mâm tiệc có hai bản cùng tên.</summary>
-        public Catalog(IEnumerable<CatalogItem> items) { _items = items.GroupBy(i => i.Id).Select(g => g.OrderByDescending(i => i.IsFood).First()).ToList(); }
+        public Catalog(IEnumerable<CatalogItem> items)
+        {
+            _items = items.GroupBy(i => i.Id).Select(g => g.OrderByDescending(i => i.IsFood).First()).ToList();
+            // Thứ tự ưu tiên: mã đầy đủ, mã ngắn, rồi tới tên. Trùng thì giữ món đứng trước.
+            foreach (var i in _items) { if (!_index.ContainsKey(i.Id)) _index[i.Id] = i; }
+            foreach (var i in _items) { if (!_index.ContainsKey(i.Token)) _index[i.Token] = i; }
+            foreach (var i in _items) { if (!_index.ContainsKey(i.Name)) _index[i.Name] = i; }
+        }
         public int Count => _items.Count;
         public IReadOnlyList<CatalogItem> Items => _items;
 
-        public CatalogItem Find(string id)
-        {
-            id = id.Trim();
-            return _items.FirstOrDefault(i => i.Token.Equals(id, StringComparison.OrdinalIgnoreCase) || i.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
-                ?? _items.FirstOrDefault(i => i.Name.Equals(id, StringComparison.OrdinalIgnoreCase));
-        }
+        public CatalogItem Find(string id) => _index.TryGetValue(id.Trim(), out var i) ? i : null;
 
         static string N(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
         static string Pct(float v) => (v * 100).ToString("+0;-0;0", CultureInfo.InvariantCulture) + "%";

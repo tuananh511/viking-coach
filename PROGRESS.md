@@ -1,6 +1,6 @@
 # Tiến độ
 
-Cập nhật: 2026-12-29. Phiên bản: 0.7.1. Game mục tiêu: Valheim 1.0.21 (Unity 6000.0), PC, BepInEx 5.
+Cập nhật: 2026-12-30. Phiên bản: 0.7.2. Game mục tiêu: Valheim 1.0.21 (Unity 6000.0), PC, BepInEx 5.
 
 ## Tình trạng một câu
 
@@ -21,6 +21,8 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 | Tên thành viên Valheim | Đối chiếu mã nguồn các mod đã cập nhật sau bản 1.0, chi tiết trong `docs/VALHEIM_API.md` |
 | Trang xem lại | Mở bằng Chromium với dữ liệu mẫu, khổ rộng và khổ điện thoại |
 
+| Tốc độ: khung hình tệ nhất 9 ms lúc tải, dưới 1 ms khi chơi | Chạy `Advisor` thật trên Mono 6.8 với 898 món, 428 công thức của 1.0.21, 4000 prefab, 80 rương giả. Không tính phần vẽ và phần bên trong Unity |
+| Gợi ý không đổi sau khi tối ưu ở 0.7.2 | So kết quả trước và sau với dữ liệu 1.0.21, 8 vùng, 3 lối chơi: giống hệt |
 | Gợi ý chế đồ ra món hợp lý | Chạy với 306 công thức thật của bản 1.0.7 (danh sách của Jotunn), 7 giai đoạn, 4 lối chơi. Tốc độ và hồi eitr là số xấp xỉ |
 | Món ăn được chọn hợp lý | 170 công thức thật (1.0.7) với chỉ số từ wiki, 8 vùng, 4 lối chơi. Đọc bằng mắt và so với món người chơi hay dùng |
 
@@ -29,8 +31,7 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 - [ ] **Bảng Bếp trong game thật:** đọc được lò nướng, cối xay từ `ZNetScene.m_prefabs` (log `cooking steps`), mâm tiệc có chỉ số ăn, số người online đúng.
 - [x] Soi bảng viết tay bằng `gamedata-1.0.21.json` từ game thật. Đọc công thức, chỉ số, nướng, xay, ủ đều chạy trong game.
 - [x] DLL nạp được trong game thật (người dùng xác nhận với 0.4.0).
-- [x] `new Font(đường dẫn)` **không dùng được** trong Unity 6000.0 của game (log 0.7.0: `has False, advance 0, dynamic False`). Từ 0.7.1 mod tự dựng chữ.
-- [ ] Chữ tự dựng hiện đúng trong game: nét, màu, vị trí, FPS. Ô nhập vẫn dùng Segoe UI của hệ thống.
+- [x] `new Font(đường dẫn)` **không dùng được** trong Unity 6000.0 của game (log 0.7.0: `has False, advance 0, dynamic False`). 0.7.1 tự dựng chữ và hiện đúng, nhưng người dùng thích Segoe UI hơn nên 0.7.2 bỏ phần đó.
 - [ ] Màu chữ sau khi bù Linear khớp với màu trong mã.
 - [ ] Icon món đồ hiện đúng hình (sprite nằm trong ảnh gộp, vẽ theo `textureRect`). Nếu không đọc được thì ô trang bị hiện hai chữ đầu của tên.
 - [x] Góc bo của `GUI.DrawTexture` hiển thị đúng (ảnh chụp 0.4.1).
@@ -38,7 +39,7 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 - [ ] Chất lượng chỉnh khung: chưa đánh giá với model thật. Cần xem AI có hỏi quá nhiều không, nhắc riêng có đúng tình huống không, có tắt nhầm luật hữu ích không. Lời nhắc trong `Agent.SystemPrompt` nên chỉnh sau khi đọc vài chục câu trả lời.
 - [x] Mở F9 thì con trỏ hiện và bấm được (ảnh chụp 0.4.1).
 - [ ] F8 kéo bảng, nhân vật đứng yên khi mở F9, đóng lại thì điều khiển bình thường.
-- [ ] **Bảng chế đồ trong game thật:** số công thức đọc được (log `Item catalog: ... recipes`), đếm rương đúng, `HaveCustomSpawnPoint`, `GetCustomSpawnPoint`, `GetWorldUID`, `m_knownStations` còn tồn tại. Có khựng khi vào thế giới hay mỗi 10 giây khi đứng ở nhà đông đồ không.
+- [ ] **Bảng chế đồ trong game thật:** số công thức đọc được (log `Item catalog: ... recipes`), đếm rương đúng, `HaveCustomSpawnPoint`, `GetCustomSpawnPoint`, `GetWorldUID`, `m_knownStations` còn tồn tại.
 - [ ] Máy khách nhận đủ global key từ server.
 - [ ] Danh sách `endpoints/zdr` của OpenRouter tải được không cần key.
 - [ ] Lăn chuột trong danh sách model và khung chat (đọc `UnityInput` rồi tới `ZInput.GetMouseScrollWheel`). Đã có nút và thanh kéo dự phòng.
@@ -49,7 +50,7 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 - [ ] Vị trí mặc định không đè HUD gốc của game ở 1080p, 1440p, màn hình siêu rộng.
 - [ ] `m_lastHit` còn giữ kẻ tấn công ở thời điểm đọc. Nếu không, lần chết ghi kẻ giết "không rõ".
 - [ ] `Hud.m_userHidden` còn tồn tại ở 1.0. Nếu không, HUD mod vẫn hiện khi ẩn HUD game, log có một cảnh báo.
-- [ ] Ảnh hưởng tới FPS.
+- [ ] **FPS của 0.7.2 trong game.** 0.7.1 hay tụt FPS và khựng khoảng 2 giây sau khi vào thế giới (người dùng báo). Xem dòng `Cost per frame` trong log. Nếu phần `drawing` vẫn cao thì chuyển HUD sang uGUI.
 - [ ] GitHub Actions: lần chạy đầu hỏng vì runner dùng SDK 10 với C# 14. Đã tái hiện và sửa trên máy với SDK 10; chờ lần chạy tiếp theo xác nhận. Bước tạo release khi đẩy tag chưa từng chạy.
 - [ ] Hoạt động trên server có chống mod: tùy cấu hình từng server.
 
@@ -90,5 +91,6 @@ Mã đã đủ tính năng cho bản đầu và qua test tự động. **Bước
 | OpenRouter luôn gửi `data_collection: deny` | Một số model miễn phí được phép train; chặn ở từng yêu cầu chắc hơn là nhờ người dùng tự chỉnh |
 | Key để ngoài thư mục config | Trình quản lý mod xuất cả config khi chia sẻ profile |
 | Vẽ bằng IMGUI | Không cần asset bundle hay TextMeshPro. Đổi sang uGUI nếu FPS bị ảnh hưởng |
-| Nhúng phông vào DLL | Phông mặc định của Unity trông thô và phông hệ thống mỗi máy một khác. Giữ nguyên file gốc để đúng giấy phép OFL |
+| Segoe UI của hệ thống, không kèm phông | Người dùng đã thử cả hai và chọn Segoe UI. Unity trong game không nạp được phông từ file, còn tự dựng chữ thì tốn thêm thời gian mỗi khi số đổi |
+| Đọc game từng phần, tính ở luồng nền | Đọc và tính dồn vào một khung hình làm game đứng lại |
 | Test runner tự viết, không xUnit | Repo không phụ thuộc gói NuGet nào |

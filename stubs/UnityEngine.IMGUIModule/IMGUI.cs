@@ -58,15 +58,6 @@ namespace UnityEngine
 
         public static void DrawTexture(Rect p, Texture image, ScaleMode scaleMode, bool alphaBlend, float imageAspect, Color c, float borderWidth, float borderRadius)
         {
-            // Ảnh chữ do TextPainter dựng: ghi lại như lệnh chữ, để phép thử đọc được nội dung.
-            var tag = image.name.Split(new[] { '|' }, 5);
-            if (tag.Length == 5 && tag[0] == "vc-text")
-            {
-                var cmd = new List<object> { "text", p.x + 2, p.y + int.Parse(tag[3]), p.width - 4, p.height - 2 * int.Parse(tag[3]), c.r, c.g, c.b, c.a, tag[1] == "title" ? "AlegreyaSC-Bold" : "BeVietnamPro-Medium", int.Parse(tag[2]), "UpperLeft" };
-                cmd.AddRange(tag[4].Split('\n'));
-                FakeCommands.Add(cmd.ToArray());
-                return;
-            }
             FakeCommands.Add(new object[] { "box", p.x, p.y, p.width, p.height, c.r, c.g, c.b, c.a, borderWidth, borderRadius });
         }
 
@@ -74,7 +65,9 @@ namespace UnityEngine
             FakeCommands.Add(new object[] { "icon", p.x, p.y, p.width, p.height, image.name, color.a });
     }
 
-    public class GUIContent { public readonly string FakeText; public GUIContent(string text) { FakeText = text; } }
+    public class GUIContent { public string text { get; set; } public GUIContent(string text) { this.text = text; } }
+    public enum EventType { MouseDown = 0, KeyDown = 4, Repaint = 7, Layout = 8 }
+    public sealed class Event { public static Event current { get; } = new Event(); public EventType type { get; set; } = EventType.Repaint; }
     public enum TextClipping { Overflow, Clip, Ellipsis }
     public sealed class GUIStyleState { public Color textColor { get; set; } }
 
@@ -88,8 +81,8 @@ namespace UnityEngine
         public int fontSize { get; set; }
         public TextClipping clipping { get; set; }
 
-        public Vector2 CalcSize(GUIContent content) => new Vector2((float)Math.Ceiling(font.FakeWidth(content.FakeText, fontSize)), font.FakeLineHeight(fontSize));
-        public float CalcHeight(GUIContent content, float width) => FakeWrap(content.FakeText, width).Count * font.FakeLineHeight(fontSize);
+        public Vector2 CalcSize(GUIContent content) => new Vector2((float)Math.Ceiling(font.FakeWidth(content.text, fontSize)), font.FakeLineHeight(fontSize));
+        public float CalcHeight(GUIContent content, float width) => FakeWrap(content.text, width).Count * font.FakeLineHeight(fontSize);
 
         public List<string> FakeWrap(string text, float width)
         {

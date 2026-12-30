@@ -35,9 +35,9 @@ Người chơi ──> ChatWindow ──> Agent ──> AiClient ──> API đ�
 | `src/Plugin/AiClient.cs` | Gọi HTTP trên luồng phụ. Nơi duy nhất dùng mạng | .NET |
 | `src/Plugin/AiStore.cs` | Key, sự đồng ý, hồ sơ lối chơi | File hệ thống |
 | `src/Core/Knowledge.cs`, `World.cs`, `GearPlanner.cs`, `MealPlanner.cs`, `GameData.cs` | Gợi ý chế đồ và nấu ăn, xuất dữ liệu game: bảng kiến thức, công thức và tiến trình, chấm điểm. Xem `docs/KNOWLEDGE.md` | Không |
-| `src/Core/TrueType.cs`, `src/Plugin/TextPainter.cs`, `HudFonts.cs` | Đọc file phông, dựng chữ thành ảnh, giữ lại dùng tiếp. Mọi chữ đi qua `Ui.Label` hoặc `Ui.Plain`, đo bằng `Ui.Width`, `Ui.Height` | Unity (trừ `TrueType`) |
+| `src/Plugin/Advisor.cs` | Một lượt gợi ý chế đồ và nấu ăn: đọc game từng phần trên luồng chính, tính ở luồng nền | Unity |
+| `src/Plugin/CostMeter.cs` | Đo thời gian mod chiếm mỗi khung hình, ghi một dòng log | Không |
 | `src/Plugin/InputBlock.cs` | Chặn phím game khi đang gõ | Harmony |
-| `src/Plugin/HudFonts.cs`, `Fonts/` | Phông và giấy phép OFL, nhúng trong DLL. Chỉ ô nhập và chữ phông không có (Trung, Nhật...) dùng phông hệ thống | Unity |
 | `stubs/` | Unity và Valheim giả: để biên dịch và để chạy mô phỏng. Không bao giờ cài vào game | |
 | `tests/` | Test runner cho Core | .NET 8 |
 | `tools/sim/` | Chạy DLL thật với `stubs/`: kiểm tra nhanh và dựng `docs/demo.gif` | .NET 8; riêng GIF cần Python, Playwright, ffmpeg |
@@ -49,12 +49,20 @@ Người chơi ──> ChatWindow ──> Agent ──> AiClient ──> API đ�
 
 | Chu kỳ | Việc |
 |---|---|
-| Mỗi khung hình | Phím tắt, kéo bảng, vẽ |
-| 0,1 giây | Máu, thể lực, eitr, trạng thái chết; dựng lại nội dung bảng |
+| Mỗi khung hình | Phím tắt, kéo bảng, vẽ; `Advisor` làm tiếp phần việc dở, tối đa 0,7 ms (2 ms khi đang đọc công thức) |
+| 0,1 giây | Máu, thể lực, eitr, trạng thái chết; dựng lại nội dung bảng nếu số hiển thị vừa đổi |
 | `RefreshSeconds` (1 giây) | Đọc hết túi đồ, đồ ăn, hiệu ứng, skill; tính lại gợi ý |
-| `SampleSeconds` (10 giây) | Ghi một mẫu vào nhật ký |
+| `SampleSeconds` (10 giây) | Ghi một mẫu vào nhật ký, ở luồng nền |
+| 10 giây | Đọc tiến trình; tính lại gợi ý chế đồ và nấu ăn ở luồng nền nếu có gì đổi |
+| 30 giây, khi gần giường | Đếm đồ trong rương |
+| Một lần cho mỗi `ObjectDB` | Đọc món đồ, công thức, bếp. Không đọc lại khi hồi sinh |
 
 ## Những chỗ dễ sửa hỏng
+
+- **Việc nặng phải đi qua `Advisor`.** Đo trên Mono với dữ liệu 1.0.21: trước 0.7.2 lượt đầu mất khoảng 430 ms trong một khung hình, rồi 146 ms mỗi 10 giây; nay khung hình tệ nhất là 9 ms lúc tải và dưới 1 ms khi chơi. Thêm việc mới thì chia bằng `yield return null`, hoặc `yield return Task.Run(...)` nếu không đụng tới game.
+- **Luồng nền không được đọc object của game**, và luồng chính không được sửa dữ liệu đã đưa cho luồng nền. Cờ `Known` của `CatalogItem` chỉ sửa ở đầu lượt, khi chắc chắn không có tác vụ nào đang chạy. Hồ sơ lối chơi luôn được thay bằng bản mới chứ không sửa tại chỗ.
+- **`OnGUI` chạy nhiều lượt mỗi khung hình.** HUD chỉ vẽ ở lượt `Repaint`; `useGUILayout` đã tắt nên không dùng được `GUILayout` hay `GUI.Window`.
+- **Đo chữ qua `Ui.Width`, `Ui.Height`** để dùng kết quả đã nhớ, đừng gọi thẳng `CalcSize`, `CalcHeight`.
 
 - **Trường không gửi trong `update_coach` thì giữ nguyên, trường có gửi thì thay cả danh sách.** Đừng đổi thành cộng dồn: AI sẽ không xóa được gì.
 - **`Habits` có hai bản**: toàn bộ (gửi cho AI) và từ lần chỉnh gần nhất (để phát hiện lệch). Trộn lẫn thì vừa chỉnh xong sẽ bị báo lệch ngay.

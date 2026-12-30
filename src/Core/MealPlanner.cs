@@ -42,6 +42,10 @@ namespace VikingCoach.Core
         readonly Dictionary<string, Conversion> _conversions;
         readonly Dictionary<string, string> _names = new Dictionary<string, string>();
 
+        /// <summary>Một món ăn kèm nguyên liệu gốc, bàn cần có và mọi thứ có thể đụng tới khi nấu. Tính một lần vì công thức không đổi trong lúc chơi.</summary>
+        sealed class Dish { public CatalogItem Food; public List<string> Bases, Parts; public CraftRecipe Station; }
+        readonly List<Dish> _dishes;
+
         public MealPlanner(Catalog catalog, IEnumerable<CraftRecipe> recipes, IEnumerable<Conversion> conversions)
         {
             _catalog = catalog;
@@ -50,6 +54,7 @@ namespace VikingCoach.Core
             _conversions = conversions.Where(c => c.From.Length > 0 && c.From != c.To).GroupBy(c => c.To).ToDictionary(g => g.Key, g => g.First());
             foreach (var n in list.SelectMany(r => r.Needs)) _names[n.Id] = n.Name;
             foreach (var c in _conversions.Values) { _names[c.From] = c.FromName; _names[c.To] = c.ToName; }
+            _dishes = catalog.Items.Where(f => f.IsFood).Select(f => new Dish { Food = f, Bases = Bases(f.Id).Keys.ToList(), Station = HardestStation(f.Id), Parts = Parts(f.Id) }).ToList();
         }
 
         string NameOf(string id) => _names.TryGetValue(id, out var n) && n.Length > 0 ? n : _catalog.Find(id)?.Name ?? id;
@@ -88,6 +93,18 @@ namespace VikingCoach.Core
         /// <summary>Nguyên liệu gốc của một món, bất kể đang có gì.</summary>
         Dictionary<string, int> Bases(string id) { var l = new Dictionary<string, int>(); Take(id, 1, new Dictionary<string, int>(), l, new HashSet<string>()); return l; }
 
+        /// <summary>Món đó và mọi thứ nằm trong chuỗi làm ra nó.</summary>
+        List<string> Parts(string id)
+        {
+            var all = new List<string> { id };
+            for (var k = 0; k < all.Count; k++)
+            {
+                if (_conversions.TryGetValue(all[k], out var c)) { if (!all.Contains(c.From)) all.Add(c.From); }
+                else if (_recipes.TryGetValue(all[k], out var r)) foreach (var n in r.Needs) if (!all.Contains(n.Id)) all.Add(n.Id);
+            }
+            return all;
+        }
+
         /// <summary>Bàn cần cấp cao nhất trong cả chuỗi làm ra món.</summary>
         CraftRecipe HardestStation(string id, int depth = 0)
         {
@@ -118,27 +135,28 @@ namespace VikingCoach.Core
             foreach (var i in s.Items) { stock.TryGetValue(i.Id, out var n); stock[i.Id] = n + i.Stack; }
 
             bool Reach(string id) => world.Known.Contains(id) || stock.ContainsKey(id) || (Knowledge.StageOfIngredient(Brief.Token(id)) is int t && t >= 0 && t <= plan.Stage);
-            var foods = _catalog.Items.Where(f => f.IsFood).Select(f => new { f, bases = Bases(f.Id), station = HardestStation(f.Id) })
-                .Where(x => x.bases.Keys.All(Reach))
-                // Không có cách làm và không biết kiếm ở đâu (đồ sự kiện, đồ nhặt trong rương) thì đừng khuyên hướng tới.
-                .Where(x => !x.bases.ContainsKey(x.f.Id) || stock.ContainsKey(x.f.Id) || Knowledge.SourceOf(x.f.Token) != Source.Unknown).ToList();
-
             int Has(CraftRecipe r) => r == null ? 0 : world.Stations.TryGetValue(r.Station, out var lv) ? lv : 0;
-            float Fit(char slot, CatalogItem f, Dictionary<string, int> bases, CraftRecipe station)
+            // Độ khó làm của một món, dùng chung cho mọi ô ăn. Nguyên liệu chưa từng thấy, khó gặp, hoặc bàn chưa đủ cấp thì món đó khó làm hơn món thua nó chút ít.
+            float Ease(Dish d)
             {
-                var v = Value(slot, f);
-                // Nguyên liệu chưa từng thấy, khó gặp, hoặc bàn chưa đủ cấp thì món đó khó làm hơn món thua nó chút ít.
-                if (bases.Keys.Any(b => !world.Known.Contains(b) && !stock.ContainsKey(b))) v *= 0.75f;
-                if (bases.Keys.Any(b => Knowledge.IsRare(Brief.Token(b)) && !stock.ContainsKey(b))) v *= 0.8f;
-                if (station != null && Has(station) < station.StationLevel) v *= 0.8f;
-                var trial = new Dictionary<string, int>(stock); var lacks = new Dictionary<string, int>();
-                Take(f.Id, 1, trial, lacks, new HashSet<string>());
-                return v * (1 - 0.15f * lacks.Count / Math.Max(1, bases.Count));
+                var v = 1f;
+                if (d.Bases.Any(b => !world.Known.Contains(b) && !stock.ContainsKey(b))) v *= 0.75f;
+                if (d.Bases.Any(b => Knowledge.IsRare(Brief.Token(b)) && !stock.ContainsKey(b))) v *= 0.8f;
+                if (d.Station != null && Has(d.Station) < d.Station.StationLevel) v *= 0.8f;
+                var trial = new Dictionary<string, int>(); var lacks = new Dictionary<string, int>();
+                foreach (var p in d.Parts) if (stock.TryGetValue(p, out var n)) trial[p] = n;
+                Take(d.Food.Id, 1, trial, lacks, new HashSet<string>());
+                return v * (1 - 0.15f * lacks.Count / Math.Max(1, d.Bases.Count));
             }
+
+            var foods = _dishes.Where(d => d.Bases.All(Reach))
+                // Không có cách làm và không biết kiếm ở đâu (đồ sự kiện, đồ nhặt trong rương) thì đừng khuyên hướng tới.
+                .Where(d => !d.Bases.Contains(d.Food.Id) || stock.ContainsKey(d.Food.Id) || Knowledge.SourceOf(d.Food.Token) != Source.Unknown)
+                .Select(d => new { f = d.Food, station = d.Station, ease = Ease(d) }).ToList();
 
             Meal Pick(char slot, bool feast, Func<CatalogItem, bool> skip)
             {
-                var best = foods.Where(x => Knowledge.IsFeast(x.f.Token) == feast && !skip(x.f)).Select(x => new { x.f, x.station, fit = Fit(slot, x.f, x.bases, x.station) })
+                var best = foods.Where(x => Knowledge.IsFeast(x.f.Token) == feast && !skip(x.f)).Select(x => new { x.f, x.station, fit = Value(slot, x.f) * x.ease })
                     .Where(x => slot != 'E' || x.f.FoodEitr > 0).OrderByDescending(x => x.fit).FirstOrDefault();
                 if (best == null) return null;
                 return new Meal { Food = best.f, Feast = feast, StationName = best.station?.StationName ?? "", StationLevel = best.station?.StationLevel ?? 0, StationHave = Has(best.station) };

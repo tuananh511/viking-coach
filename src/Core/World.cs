@@ -22,7 +22,9 @@ namespace VikingCoach.Core
         public List<Need> Needs = new List<Need>();
 
         /// <summary>Bậc cao nhất giữa idol và vật liệu để chế. Lấy cả hai vì vài công thức trong game gắn idol thấp hơn thực tế (ví dụ Nord Axe).</summary>
-        public int Stage => Needs.Where(n => n.Amount > 0).Select(n => Knowledge.StageOfMaterial(Brief.Token(n.Id))).Concat(new[] { IdolTier }).Max();
+        public int Stage => _stage ?? (_stage = Needs.Where(n => n.Amount > 0).Select(n => Knowledge.StageOfMaterial(Brief.Token(n.Id))).Concat(new[] { IdolTier }).Max()).Value;
+        // Đọc xong thì công thức không đổi nữa, mà bậc được hỏi hàng nghìn lần mỗi lượt chấm điểm.
+        int? _stage;
     }
 
     /// <summary>Đồ trong rương ở nhà, theo lần cuối người chơi đứng gần giường. Không lưu vị trí.</summary>

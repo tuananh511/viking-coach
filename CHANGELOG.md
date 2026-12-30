@@ -2,6 +2,18 @@
 
 Phiên bản theo [SemVer](https://semver.org/lang/vi/).
 
+## 0.7.2 - 2026-12-30
+
+Sửa tụt FPS và khựng sau khi vào thế giới, theo phản hồi khi chơi 0.7.1.
+
+- Đọc món đồ, công thức và bếp rải ra nhiều khung hình thay vì dồn vào một. Chết rồi hồi sinh không phải đọc lại.
+- Tính đồ nên chế và món nên nấu ở luồng nền, và chỉ khi có gì đó thay đổi. Kết quả gợi ý không đổi.
+- Nhớ lại class và thành viên đã tìm được của game thay vì tìm lại ở mỗi lần đọc.
+- Bảng chỉ vẽ một lượt mỗi khung hình, nhớ kích thước chữ, bỏ bóng chữ khi nền đủ đậm.
+- Ghi nhật ký và kho nhà ở luồng nền.
+- Trở lại phông Segoe UI. Bỏ hai phông đi kèm và phần tự dựng chữ.
+- Log có dòng `Cost per frame` sau hai phút chơi, cho biết mod chiếm bao nhiêu thời gian mỗi khung hình.
+
 ## 0.7.1 - 2026-12-29
 
 Sửa theo log và dữ liệu lấy từ game 1.0.21 thật.

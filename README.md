@@ -10,7 +10,7 @@ HUD cho Valheim: xem chỉ số, đồ ăn, trang bị, và khung gợi ý chỉ
 
 > Hai GIF trên là **mô phỏng**: giao diện vẽ bằng đúng mã của mod, còn cảnh nền và icon tự vẽ. Trong game, icon là của Valheim. Lời AI là viết sẵn, chỉ số món đồ là số giả. Chưa phải ảnh quay trong game.
 
-**Trạng thái: 0.7.1, thử nghiệm.** Nhắm tới Valheim 1.0.21 trên PC. Đã qua test tự động, đã nạp được trong game, còn nhiều phần chưa thử kỹ. Xem [PROGRESS.md](PROGRESS.md).
+**Trạng thái: 0.7.2, thử nghiệm.** Nhắm tới Valheim 1.0.21 trên PC. Đã qua test tự động, đã nạp được trong game, còn nhiều phần chưa thử kỹ. Xem [PROGRESS.md](PROGRESS.md).
 
 ## Có gì
 
@@ -107,7 +107,7 @@ File `BepInEx/config/vikingcoach.client.cfg` được tạo sau lần chạy đ�
 | `General / Language` | Vietnamese | Hoặc `English`. Tên món đồ theo ngôn ngữ của game |
 | `Display / Scale` | 1 | Cỡ HUD, 0.5 đến 2.5 |
 | `Display / Background` | 0.72 | Độ đậm của nền |
-| `Display / Font` | trống | Dùng phông trong máy, ví dụ `Segoe UI`, thay cho phông đi kèm |
+| `Display / Font` | trống | Tên phông có trong máy. Để trống là `Segoe UI` |
 | `Coach / PlayStyle` | Auto | Dùng khi lối chơi đã chỉnh không nói gì về đồ ăn. `Tank`, `Balanced`, `Stamina`, `Mage` để ưu tiên loại đồ ăn |
 | `Coach / MaxTips` | 4 | Số gợi ý cùng lúc |
 | `AI / Enabled` | true | Đặt false để tắt hẳn chat AI |
@@ -159,4 +159,4 @@ Bắt đầu từ [AGENTS.md](AGENTS.md): dùng được cho cả người mới
 
 ## Giấy phép
 
-Mã nguồn: [MIT](LICENSE). Phông [Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro) và [Alegreya SC](https://github.com/huertatipografica/Alegreya) nhúng trong DLL theo SIL Open Font License 1.1, giấy phép nằm ở `src/Plugin/Fonts/`. Lúc build có dùng [BepInEx](https://github.com/BepInEx/BepInEx) (LGPL-2.1), không kèm trong repo. Đây là dự án của người hâm mộ, không liên quan tới Iron Gate hay Coffee Stain.
+Mã nguồn: [MIT](LICENSE). Mod dùng phông Segoe UI có sẵn trong Windows. Ảnh demo dựng bằng [Open Sans](https://github.com/googlefonts/opensans) (SIL Open Font License 1.1, `tools/sim/fonts/`), không nằm trong DLL. Lúc build có dùng [BepInEx](https://github.com/BepInEx/BepInEx) (LGPL-2.1), không kèm trong repo. Đây là dự án của người hâm mộ, không liên quan tới Iron Gate hay Coffee Stain.

@@ -11,7 +11,7 @@ namespace UnityEngine
     {
         public string name { get; set; } = "";
         public HideFlags hideFlags { get; set; }
-        public static void Destroy(Object obj) { if (obj is Texture2D) Texture2D.FakeAlive--; }
+        public static void Destroy(Object obj) { }
         public static readonly System.Collections.Generic.List<Object> FakeAll = new System.Collections.Generic.List<Object>();
         public static Object[] FindObjectsByType(Type type, FindObjectsSortMode sortMode) => FakeAll.FindAll(o => type.IsInstanceOfType(o)).ToArray();
         public static bool operator ==(Object a, Object b) => ReferenceEquals(a, b);
@@ -30,7 +30,7 @@ namespace UnityEngine
         public Component GetComponentInParent(Type type) => type.IsInstanceOfType(this) ? this : type.IsInstanceOfType(FakeParent) ? FakeParent : null;
     }
     public class Behaviour : Component { }
-    public class MonoBehaviour : Behaviour { }
+    public class MonoBehaviour : Behaviour { public bool useGUILayout { get; set; } }
     public class Texture : Object { public FilterMode filterMode { get; set; } public TextureWrapMode wrapMode { get; set; } public virtual int width { get; set; } = 1; public virtual int height { get; set; } = 1; }
     public enum TextureFormat { RGBA32 = 4 }
     public enum FilterMode { Point, Bilinear }
@@ -39,10 +39,9 @@ namespace UnityEngine
     public struct Color32 { public byte r, g, b, a; public Color32(byte r, byte g, byte b, byte a) { this.r = r; this.g = g; this.b = b; this.a = a; } }
     public sealed class Texture2D : Texture
     {
-        public static int FakeAlive;
         public Color32[] FakePixels;
         public Texture2D(int width, int height) { this.width = width; this.height = height; }
-        public Texture2D(int width, int height, TextureFormat textureFormat, bool mipChain) : this(width, height) { FakeAlive++; }
+        public Texture2D(int width, int height, TextureFormat textureFormat, bool mipChain) : this(width, height) { }
         public static Texture2D whiteTexture { get; } = new Texture2D(1, 1);
         public void SetPixels32(Color32[] colors) { if (colors.Length != width * height) throw new ArgumentException("SetPixels32"); FakePixels = colors; }
         public void Apply(bool updateMipmaps, bool makeNoLongerReadable) { }

@@ -31,8 +31,8 @@ namespace UnityEngine
         }
 
         public static Font CreateDynamicFontFromOSFont(string fontname, int size) => new Font(FakePath);
-        /// <summary>File thay cho phông hệ thống trong mô phỏng.</summary>
-        public static string FakePath = "src/Plugin/Fonts/BeVietnamPro-Medium.ttf";
+        /// <summary>File thay cho Segoe UI trong mô phỏng: Open Sans có nét và bề rộng gần giống, và được phép chia sẻ.</summary>
+        public static string FakePath = "tools/sim/fonts/OpenSans-Regular.ttf";
         public bool dynamic => true;
         public void RequestCharactersInTexture(string characters, int size) { }
         public bool GetCharacterInfo(char ch, out CharacterInfo info, int size) { info = new CharacterInfo { advance = (int)FakeWidth(ch.ToString(), size) }; return Glyph(ch) != 0; }
